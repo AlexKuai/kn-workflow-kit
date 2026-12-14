@@ -30,10 +30,13 @@ test('手册目录、章节、相对链接和场景标记可用',()=>{
   const anchors=headings.map(m=>m[1]+'-'+m[2]);
   for(const id of anchors)assert.ok(manual.includes('](#'+id+')'),id);
   for(const [,link] of manual.matchAll(/\]\(#([^)]+)\)/g))assert.ok(anchors.includes(link),link);
-  for(const rel of ['README.md','CONTRIBUTING.md','AGENTS.md','validation/README.md']) {
+  for(const rel of ['README.md','CONTRIBUTING.md','AGENTS.md','validation/README.md','validation/验收报告.md']) {
     const md=fs.readFileSync(path.join(root,rel),'utf8');
-    for(const [,target] of md.matchAll(/\]\(([^)\s#]+)/g)) {
-      if(!target.includes('://'))assert.ok(fs.existsSync(path.resolve(root,path.dirname(rel),target)),rel+' '+target);
+    for(const [,target,anchor] of md.matchAll(/\]\(([^)\s#]+)(?:#([^)]*))?\)/g)) {
+      if(target.includes('://'))continue;
+      const absolute=path.resolve(root,path.dirname(rel),target);
+      assert.ok(fs.existsSync(absolute),rel+' '+target);
+      if(absolute===manualPath && anchor)assert.ok(anchors.includes(anchor),rel+' '+anchor);
     }
   }
   assert.ok(fs.readFileSync(path.join(root,'README.md'),'utf8').includes('](.agents/kn/用户手册.md)'));
