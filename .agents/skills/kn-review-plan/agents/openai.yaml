@@ -1,0 +1,6 @@
+interface:
+  display_name: "KN · 评审规划"
+  short_description: "用全新独立子 Agent 检查当前规划的需求覆盖、可执行性和验收标准。"
+  default_prompt: "$kn-review-plan"
+policy:
+  allow_implicit_invocation: false

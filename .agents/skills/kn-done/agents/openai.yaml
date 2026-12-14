@@ -1,0 +1,6 @@
+interface:
+  display_name: "KN · 结束任务"
+  short_description: "在完整代码评审通过后生成归档摘要、保留建议并解除当前任务绑定。"
+  default_prompt: "$kn-done"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,86 @@
+# KN Workflow Kit
+
+在 Codex 中按需求规划、独立评审、实现、复审。一次发一条命令，跟着回执中带 ⭐ 的选项走，也可以选同一列表里的其他命令。
+
+## 安装与更新
+
+需要 Node.js 22 或更高版本。把本目录里的 **.agents** 合并复制到目标工作目录，保留目标中其他技能。无需 Git、npm install、额外插件或常驻进程。更新时也用合并复制，建议先完成当前命令或暂停任务。macOS 的 Finder 可用 Command + Shift + . 显示隐藏目录。Windows 建议使用资源管理器或下列 PowerShell 命令。
+
+在工具包所在目录运行，先替换目标目录。
+
+```powershell
+Copy-Item -LiteralPath .agents -Destination 'D:\Workspace\my-project' -Recurse -Force
+```
+
+Ubuntu 与 macOS 可用下列命令。
+
+```sh
+mkdir -p /path/to/project/.agents
+cp -R .agents/. /path/to/project/.agents/
+```
+
+在项目根目录开启普通模式的新 Codex 会话。推荐的 CLI 参数如下。
+
+```sh
+codex --approve-for-me --enable default_mode_request_user_input
+```
+
+CLI 版本不支持实验开关时，使用普通模式启动。桌面端在目标工作目录新建对话，使用客户端可用的权限和交互选项。输入 `$` 查找技能。卡片不可用时改用编号选择。自动审批仍受宿主策略限制。网页评审需要评审子 Agent 能使用 Playwright MCP 或项目内可用的 Playwright。
+
+## 开始工作
+
+以下每行在 Codex 对话中单独发送，按实际回执选择下一步。
+
+```text
+$kn-plan 给订单列表增加按状态筛选，刷新后保留选择
+$kn-review-plan 重点检查空状态和旧链接
+$kn-plan
+$kn-code
+$kn-review-code 重点检查移动端
+$kn-code
+$kn-review-code
+$kn-done
+```
+
+| 命令 | 参数 | 何时使用 |
+| --- | --- | --- |
+| `$kn-plan` | 新需求必填，按未处理规划意见修订时可省略 | 未绑定时自动创建任务。实现前修订规划，实现后开启同一任务的新轮次 |
+| `$kn-review-plan` | 可选关注点 | 全新评审者检查规划，允许重复评审 |
+| `$kn-code` | 可选实现或修复约束 | 按规划实现或处理代码问题 |
+| `$kn-review-code` | 可选关注点 | 独立评审累计变更，网页应用运行 Playwright |
+| `$kn-status` | 无 | 查看绑定、检查点、问题及下一步 |
+| `$kn-pause` | 可选暂停说明 | 保存进度并解绑，可切换任务 |
+| `$kn-resume` | 可选任务 ID | 恢复暂停或意外中断的任务，未指定时提供选择 |
+| `$kn-done` | 无 | 完整代码评审通过后归档并解绑 |
+
+- 规划后可以直接实现，代码编写或修改后可以直接补需求。跳过的评审不会记为通过。
+- P0–P2 为阻塞问题。规划阻塞需修订后才可实现，跳过规划复审的遗留阻塞需在代码评审核实。代码阻塞允许带入下一轮规划。
+- 只有 P3 建议时推荐修订，也允许继续。完整代码评审仅剩建议时可直接结束，摘要保留建议。
+- 未完成浏览器验证不能正常结束。若缺少独立评审能力，记录原因后再评。评审不能自行修复。
+- 一个会话同时绑定一个任务。新会话若想继续旧任务请先用 `$kn-resume`。在原会话结束或暂停后再发 `$kn-plan 新需求` 同样会创建新任务，原对话历史仍可能影响 Codex。
+- 中断后先用 `$kn-status`，再用 `$kn-resume`。接管前确认原会话已停止。项目内多个任务共享实际文件，暂停不撤销代码。发现归属不明的修改，先确认后再继续。
+
+## 本地数据与边界
+
+任务资料位于 `.kn/tasks/<ID>/`。包含需求、决定、版本化规划和评审、实现记录、运行证据、检查点及归档摘要。请将 .kn 作为本地敏感工作资料管理，避免提交或对外分发。更新只合并 .agents。旧格式不兼容时保留数据并提示检查版本。
+
+每个任务建立文件摘要基线，保存不超过 1 MiB、通过敏感信息过滤的 UTF-8 文本副本。大文件、二进制和疑似敏感文件只比较摘要，不跟随符号链接。过滤无法识别所有秘密。跳过 .git、.agents、.kn、.codex、.aws、常见构建及依赖目录，具体清单见 [workspace.mjs](.agents/kn/scripts/workspace.mjs)。这些路径内的业务代码需额外人工纳入检查。工作区变化检测覆盖检查点之间仍可见的变化，不能阻止所有外部写入。
+
+门禁在 KN 入口执行，不拦截普通对话。独立上下文及只读评审依赖 Codex 代理行为，不提供文件系统隔离。模型和思考强度没有可靠本轮信息时仅展示配置参考、继承或未知。脚本仅读取用户及项目 config.toml 可识别的相关默认字段，不读取会话记录。Playwright 的证据来自评审者实测报告，状态机校验报告字段，不能独立证明每项观察。
+
+## 维护与验证
+
+```sh
+node --test validation/workflow.test.mjs
+node validation/discovery.mjs
+```
+
+第一条在临时项目中运行状态机和恢复测试，屏蔽 Git 命令。评审结果使用测试数据。第二条启动本机 Codex app-server，以隔离的 CODEX_HOME 调用 skills/list，不发起模型请求。可在命令后指定 Codex 可执行文件。Windows 上如果 codex 是 npm 脚本包装器，可传入实际 codex.exe 路径。
+
+完整验收还需在目标客户端运行真实模型会话，检查卡片、评审问答、权限提示、浏览器证据和回执。平台与人工验收步骤见 [验证说明](validation/README.md)。
+
+## 开源许可
+
+本项目采用 [MIT 许可证](LICENSE)。复制工具包时，`.agents/kn/LICENSE` 会随目录一同分发。
+
+四个 MIT 项目的工作方法和提示规则已按 KN 的流程改写，Node.js 脚本为本项目实现。详见 [固定提交与来源清单](.agents/kn/licenses/sources.json) 和同目录的许可声明。

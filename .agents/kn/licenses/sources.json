@@ -1,0 +1,53 @@
+{
+  "compound-engineering-plugin": {
+    "repository": "https://github.com/EveryInc/compound-engineering-plugin",
+    "commit": "b2fe66d39290a23108a24b97ade6bfbfd746fce7",
+    "files": [
+      "skills/ce-plan/SKILL.md",
+      "skills/ce-doc-review/references/walkthrough.md",
+      "skills/ce-code-review/SKILL.md"
+    ],
+    "adaptedInto": [
+      "workflows/plan.md",
+      "workflows/review.md"
+    ]
+  },
+  "superpowers": {
+    "repository": "https://github.com/obra/superpowers",
+    "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "files": [
+      "skills/requesting-code-review/SKILL.md",
+      "skills/subagent-driven-development/task-reviewer-prompt.md",
+      "skills/subagent-driven-development/re-review-prompt.md"
+    ],
+    "adaptedInto": [
+      "reviewers/independent.md",
+      "workflows/code.md"
+    ]
+  },
+  "gsd-core": {
+    "repository": "https://github.com/open-gsd/gsd-core",
+    "commit": "e46dad9802760b02a0e623065320d78c4c88fcef",
+    "files": [
+      "gsd-core/workflows/pause-work.md",
+      "gsd-core/workflows/resume-project.md",
+      "agents/gsd-plan-checker.md"
+    ],
+    "adaptedInto": [
+      "workflows/recovery.md",
+      "reviewers/plan.md"
+    ]
+  },
+  "gstack": {
+    "repository": "https://github.com/garrytan/gstack",
+    "commit": "6bcdf07b377de1a4a51e62b1bc225b0d377a8701",
+    "files": [
+      "review/SKILL.md",
+      "qa-only/SKILL.md"
+    ],
+    "adaptedInto": [
+      "reviewers/code.md",
+      "reviewers/browser.md"
+    ]
+  }
+}

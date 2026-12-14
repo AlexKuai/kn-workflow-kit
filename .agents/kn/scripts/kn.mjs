@@ -1,0 +1,221 @@
+import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { authorize, check, hasText, inCode, review, revise } from './rules.mjs';
+import { hash, safePath, dirOf, read, snapshot, write } from './workspace.mjs';
+import { session, hasSession, now, all, create, save, inspect, locked, result, view, setHead } from './store.mjs';
+
+const [cmd = 'status', ...args] = process.argv.slice(2);
+const input = args.join(' ').trim();
+const mine = () => all().find(t => t.owner === session);
+const output = data => console.log(JSON.stringify(data,null,2));
+const phases = ['plan','code','review-plan','review-code'];
+
+function openOperation(t, action, text, snap) {
+  const id = randomUUID();
+  const prefix = 'checkpoints/' + id + '/';
+  t.op = {id,action,input:text,started:now(),base:snap.digest,
+    draft:prefix+'draft.md', payload:prefix+'result.json', notes:[], web:t.web || snap.web};
+  fs.mkdirSync(safePath(dirOf(t),prefix),{recursive:true,mode:0o700});
+  fs.mkdirSync(safePath(dirOf(t),'evidence',id),{recursive:true,mode:0o700});
+}
+
+function resume(t) {
+  let target = t;
+  if (!target) {
+    const list = all().filter(x=>x.state !== 'done');
+    target = args[0] ? list.find(x=>x.id === args[0]) : null;
+    check(target, list.length ? '请选择未结束的任务 ID' : '没有可恢复任务');
+    if (target.owner) check(args[1] === '--takeover' && args[2] === String(target.revision),
+      '任务仍有绑定，需确认旧会话停止后按最新 revision 接管');
+    else check(args.length === 1,'请仅提供任务 ID');
+  } else check(!input || input === t.id,'当前会话已绑定其他任务，先暂停');
+  const was = target.op;
+  const previousOwner = target.owner;
+  target.owner = session;
+  target.paused = false;
+  if (previousOwner && previousOwner !== session) {
+    write(safePath('sessions',previousOwner+'.json'),{task:null,revision:target.revision+1});
+  }
+  if (was && was.action !== 'plan' && inspect(target).planChanged) {
+    delete target.op;
+    save(target,'invalidated',{old:was,reason:'plan-changed'});
+    return result(target,{restored:true,invalidated:was.action});
+  }
+  if (was) {
+    // Rotate both the operation ID and writable paths on takeover.
+    openOperation(target,was.action,was.input,{digest:was.base,web:was.web});
+    Object.assign(target.op,{previous:was.id,notes:was.notes,resumed:now()});
+    for (const field of ['draft','payload']) {
+      const old = safePath(dirOf(target),was[field]);
+      if (fs.existsSync(old)) write(safePath(dirOf(target),target.op[field]), fs.readFileSync(old));
+    }
+    target.op.previousDraft = was.draft;
+  }
+  save(target,'resume',{interrupted:was?.action});
+  return result(target,{restored:true,continueAction:was?.action});
+}
+
+function start(t,action,text) {
+  if (!t) {
+    t = create();
+    t.title = text.slice(0,100);
+  }
+  const env = inspect(t);
+  if (env.planChanged) check(action === 'plan' && hasText(text),'规划文件发生外部变化，请明确依据并重新规划');
+  const snap = env.current;
+  if (env.drift) {
+    check(process.env.KN_ACCEPT_CHANGES === snap.digest,'发现工作区变化，确认归属后携带当前 fingerprint 重试');
+    t.decisions.push('工作区变更已确认 ' + now() + ' ' + JSON.stringify(env.external.map(x=>x.path)));
+    if (!env.planChanged) t.state = view(t,env).state;
+    setHead(t,snap);
+  }
+  openOperation(t,action,text,snap);
+  save(t,'begin',{action,input:text,id:t.op.id});
+  return result(t,{started:true});
+}
+
+function currentOp(t) {
+  check(t?.op && args[0] === t.op.id,'任务未绑定、操作已失效或检查点编号错误');
+  return t.op;
+}
+
+function checkpoint(t) {
+  const op = currentOp(t);
+  const note = args.slice(1).join(' ').trim();
+  check(hasText(note),'检查点需要进度说明');
+  op.notes.push({at:now(),note});
+  if (op.action === 'code') {
+    const current = snapshot();
+    setHead(t,current);
+    op.base = current.digest;
+  }
+  save(t,'checkpoint',{id:op.id,note});
+  return result(t,{checkpointed:true});
+}
+
+function unavailable(t) {
+  const op = currentOp(t);
+  const reason = args.slice(1).join(' ').trim();
+  check(op.action.startsWith('review-') && reason, '仅用于记录独立评审无法进行的原因');
+  const phase = op.action.slice(7);
+  const blocked = t.issues.some(i=>i.level!=='P3' && i.status==='open' && i.phase===phase);
+  t.state = phase + (blocked ? '-blocked' : '-incomplete');
+  t.reviews.push({phase,outcome:'incomplete',gaps:[reason],round:t.round,plan:t.plan,code:t.code});
+  delete t.op;
+  save(t,'review-unavailable',{reason,old:op});
+  return result(t,{incomplete:reason});
+}
+
+function finish(t) {
+  const op = currentOp(t);
+  check(args.length === 1,'finish 只接受操作编号');
+  const file = p=>safePath(dirOf(t),p);
+  const data = read(file(op.payload));
+  check(hasText(data.runtime?.main?.source),'缺少主会话推理配置信息来源，无法确定时请写未知');
+  const body = fs.readFileSync(file(op.draft),'utf8');
+  check(hasText(body),'缺少正文');
+  const env = inspect(t);
+  const action = op.action;
+  check(action === 'plan' || !env.planChanged,'规划发生变化，不能使用原结论');
+  check(action === 'code' || env.current.digest === op.base,'评审或规划期间工作区发生变化，请检查归属并重新开始');
+  if (data.decisions !== undefined) {
+    check(Array.isArray(data.decisions) && data.decisions.every(hasText),'decisions 必须是字符串数组');
+    t.decisions.push(...data.decisions);
+  }
+  const web = t.web || env.current.web || op.web || data.web === true;
+  let name;
+  if (action === 'plan') {
+    if (!t.round || inCode(t)) t.round++;
+    if (op.input) t.requirements.push('## R' + t.round + ' / v' + (t.plan+1) + '\n\n' + op.input);
+    if (['coded','code-incomplete'].includes(t.state)) t.history.push({at:now(),event:'code-review-not-passed',round:t.round-1});
+    revise(t,'plan',data);
+    name = 'plans/v'+ (++t.plan) + '.md';
+    // A new plan may legitimately supersede an earlier one. Code issues remain open.
+  } else if (action === 'code') {
+    check(hasText(data.tests),'缺少测试结果或未能运行的具体原因');
+    if (t.state === 'planned') t.history.push({at:now(),event:'skip-plan-review',plan:t.plan});
+    revise(t,'code',data);
+    name = 'implementations/v'+ (++t.code) + '.md';
+  } else {
+    const phase = action.slice('review-'.length);
+    review(t,phase,data,web);
+    name = 'reviews/' + t.reviews.length + '-' + phase + '.md';
+  }
+  t.web = web;
+  write(file(name),body);
+  write(file(name+'.json'),data);
+  t.artifacts.push({action,path:name,hash:hash(body),round:t.round,plan:t.plan,code:t.code});
+  setHead(t,env.current);
+  delete t.op;
+  save(t,'finish',{action,id:op.id,path:name,runtime:data.runtime});
+  return result(t,{completed:name,runtime:data.runtime});
+}
+
+function stop(t,action) {
+  if (action === 'done') {
+    const info = inspect(t);
+    check(!info.drift && !info.planChanged && !t.issues.some(i=>i.level !== 'P3' && i.status !== 'closed'),
+      '工作区已变化或仍有阻塞问题，请重新验证');
+    const suggestions = t.issues.filter(i=>i.level==='P3' && i.status !== 'closed');
+    const summary = ['# '+t.title,'任务 '+t.id+'，共 '+t.round+' 轮',
+      '## 交付记录',...t.artifacts.map(a=>'- ['+a.path+']('+a.path+')'),
+      '## 保留建议',...suggestions.map(i=>'- '+i.id+' '+i.location+' '+i.fix),
+      '## 累计变更',...info.changes.map(c=>'- '+c.kind+' '+c.path)];
+    write(safePath(dirOf(t),'summary.md'),summary.join('\n\n')+'\n');
+    t.state = 'done';
+  } else {
+    t.paused = true;
+    if (t.op) t.op.id = randomUUID();
+  }
+  t.lastSession = session;
+  t.owner = null;
+  save(t,action,{input});
+  return result(null,{released:t.id,outcome:action,round:t.round,plan:t.plan,code:t.code,
+    outstanding:t.issues.filter(i=>i.status!=='closed')});
+}
+
+function run() {
+  const t = mine();
+  if (cmd === 'checkpoint') return checkpoint(t);
+  if (cmd === 'finish') return finish(t);
+  if (cmd === 'unavailable') return unavailable(t);
+  if (cmd === 'restart') {
+    const old = currentOp(t);
+    const reason = args.slice(1).join(' ').trim();
+    check(reason,'重启需说明原因');
+    const snap = snapshot();
+    check(snap.digest === t.head || process.env.KN_ACCEPT_CHANGES === snap.digest,
+      '先确认工作区变化，携带当前 fingerprint 重试');
+    setHead(t,snap);
+    openOperation(t,old.action,old.input,snap);
+    t.op.notes = old.notes;
+    save(t,'restart',{old,reason});
+    return result(t,{started:true});
+  }
+  if (cmd === 'status') {
+    authorize(t,cmd,input);
+    return result(t);
+  }
+  const effective = t && !t.op ? view(t,inspect(t)) : t;
+  authorize(effective,cmd,input);
+  if (cmd === 'resume') return resume(t);
+  if (cmd === 'pause' || cmd === 'done') return stop(t,cmd);
+  check(phases.includes(cmd),'未知命令');
+  return start(t,cmd,input);
+}
+
+try {
+  check(Number(process.versions.node.split('.')[0])>=22,'需要 Node.js 22+');
+  check(hasSession,'缺少线程标识，请为当前会话指定独立的 KN_SESSION_ID');
+  if (cmd==='status') output(run());
+  else {
+    // Only preflight unbound sessions. Bound sessions need a fresh workspace view under lock.
+    if (!['checkpoint','finish','restart'].includes(cmd) && !mine()) authorize(null,cmd,input);
+    output(locked(run));
+  }
+} catch (e) {
+  let state = {};
+  try { if (hasSession) state = result(mine()); } catch { /* retain original diagnostic */ }
+  output({...state,error:e.message});
+  process.exitCode = 1;
+}

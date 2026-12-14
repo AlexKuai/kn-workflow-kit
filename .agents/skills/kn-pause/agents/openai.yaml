@@ -1,0 +1,6 @@
+interface:
+  display_name: "KN · 暂停任务"
+  short_description: "保存当前任务的工作进度并解除会话绑定，保留后续恢复所需的信息。"
+  default_prompt: "$kn-pause"
+policy:
+  allow_implicit_invocation: false

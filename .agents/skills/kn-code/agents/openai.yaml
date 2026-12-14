@@ -1,0 +1,6 @@
+interface:
+  display_name: "KN · 实现"
+  short_description: "根据当前规划编写代码，或依据代码评审记录修复问题并验证。"
+  default_prompt: "$kn-code"
+policy:
+  allow_implicit_invocation: false

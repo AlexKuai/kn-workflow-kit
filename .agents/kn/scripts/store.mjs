@@ -1,0 +1,122 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { hostname } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { read, safePath, dirOf, write, hash, snapshot, changes } from './workspace.mjs';
+import { check, menu } from './rules.mjs';
+import { hints } from './runtime.mjs';
+
+const tasks = () => safePath('tasks');
+export const now = () => new Date().toISOString();
+export const session = hash(process.env.KN_SESSION_ID || process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION_ID || '');
+export const hasSession = session !== hash('');
+export const schema = read(new URL('../version.json',import.meta.url)).schema;
+export function all() {
+  if (!fs.existsSync(tasks())) return [];
+  const list = [];
+  for (const id of fs.readdirSync(tasks())) {
+    if (!/^KN-\d{8}-[a-f0-9]{8}$/.test(id)) continue;
+    const file = safePath('tasks',id,'task.json');
+    if (!fs.existsSync(file)) continue;
+    const t = read(file);
+    check(t.id === id && t.schema === schema, '任务格式不兼容，保留原始资料并检查版本 ' + id);
+    list.push(t);
+  }
+  return list;
+}
+
+// Serialize short state transitions only. No lock is held while a model is working.
+export function locked(fn) {
+  fs.mkdirSync(safePath(),{recursive:true,mode:0o700});
+  const file = safePath('transaction.lock');
+  const token = randomUUID();
+  const candidate = safePath('lock-' + token);
+  write(candidate,{token,pid:process.pid,host:hostname(),at:now()});
+  try {
+    for (let tries=0;;tries++) {
+      try { fs.linkSync(candidate,file); break; }
+      catch (err) {
+        if (err.code !== 'EEXIST') throw err;
+        const old = read(file);
+        let dead = false;
+        if (old.host === hostname()) {
+          try { process.kill(old.pid,0); } catch (e) { dead = e.code === 'ESRCH'; }
+        }
+        check(dead && tries === 0, '有其他状态事务正在运行，请稍后重试。跨主机遗留锁须先确认原进程已停止');
+        // Only one contender can claim a given abandoned lock.
+        const claim = safePath('stale-' + old.token);
+        fs.linkSync(file,claim);
+        if (read(file).token === old.token) fs.unlinkSync(file);
+      }
+    }
+    try { return fn(); }
+    finally { if (read(file).token === token) fs.unlinkSync(file); }
+  } finally { fs.unlinkSync(candidate); }
+}
+
+export function create() {
+  const id = 'KN-' + now().slice(0,10).replaceAll('-','') + '-' + randomUUID().slice(0,8);
+  const t = {id,schema,owner:session,state:'idle',round:0,plan:0,code:0,revision:0,
+    issues:[],reviews:[],history:[],artifacts:[],requirements:[],decisions:[],web:false};
+  const snap = snapshot(dirOf(t));
+  write(safePath(dirOf(t),'baseline','index.json'),snap);
+  t.baseline = snap.digest;
+  t.head = snap.digest;
+  t.headFile = 'baseline/index.json';
+  return t;
+}
+export function save(t,event,details={}) {
+  const dir = dirOf(t);
+  t.revision++;
+  t.updated = now();
+  t.history.push({at:t.updated,rev:t.revision,event,state:t.state,round:t.round,...details});
+  // task.json is authoritative. All other indexes and summaries are rebuildable.
+  write(safePath(dir,'task.json'),t);
+  write(safePath(dir,'events.jsonl'),t.history.map(h=>JSON.stringify(h)).join('\n')+'\n');
+  for (const k of ['requirements','decisions']) {
+    write(safePath(dir,k+'.md'),t[k].join('\n\n')+'\n');
+  }
+  const binding = safePath('sessions',session+'.json');
+  write(binding,{task:t.owner === session ? t.id : null, revision:t.revision});
+}
+export function inspect(t) {
+  const dir = dirOf(t);
+  const current = snapshot();
+  const baseline = read(safePath(dir,'baseline/index.json'));
+  const head = read(safePath(dir,t.headFile));
+  const plan = t.artifacts.findLast(a => a.action === 'plan');
+  const planChanged = plan && (!fs.existsSync(safePath(dir,plan.path)) ||
+    hash(fs.readFileSync(safePath(dir,plan.path))) !== plan.hash);
+  return {current,planChanged:!!planChanged,drift:current.digest !== t.head,
+    external:changes(head,current),changes:changes(baseline,current)};
+}
+export function setHead(t,snap) {
+  t.head = snap.digest;
+  t.headFile = 'checkpoints/tree-' + snap.digest + '.json';
+  write(safePath(dirOf(t),t.headFile),snap);
+}
+export function view(t,inspection) {
+  if (!t || t.op) return t;
+  if (inspection?.planChanged) return {...t,state:'plan-changed'};
+  if (inspection?.drift && t.state === 'plan-pass') return {...t,state:'planned'};
+  if (inspection?.drift && ['code-pass','code-advice'].includes(t.state)) return {...t,state:'coded'};
+  return t;
+}
+export function result(t,extra={}) {
+  const items = all();
+  const last = items.filter(x=>x.lastSession === session).sort((a,b)=>b.updated.localeCompare(a.updated))[0];
+  const inspection = t ? inspect(t) : null;
+  const active = view(t,inspection);
+  const next = menu(active, !t && last?.paused);
+  return {
+    task:t?.id ?? null, state:active?.state ?? 'idle', round:t?.round, plan:t?.plan, code:t?.code,
+    revision:t?.revision, operation:t?.op, issues:t?.issues.filter(i=>i.status !== 'closed'),
+    lastReview:t?.reviews.at(-1), latestPlan:t?.artifacts.findLast(a=>a.action === 'plan')?.path,
+    web:t ? t.web || inspection.current.web : undefined,
+    ...(inspection && {changes:inspection.changes,planChanged:inspection.planChanged,
+      ...(inspection.drift && {external:inspection.external, fingerprint:inspection.current.digest})}),
+    ...(!t && {tasks:items.filter(x=>x.state!=='done').map(x=>({id:x.id,title:x.title,revision:x.revision,
+      state:x.state,paused:!!x.paused,bound:!!x.owner,interrupted:!!x.op,updated:x.updated}))}),
+    configReference:hints(), next,...extra
+  };
+}
