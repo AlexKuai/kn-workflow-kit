@@ -2,14 +2,26 @@
 
 工具包开箱使用只复制 .agents。开发验收使用此目录，所有临时任务均应建立在单独的测试目录中。
 
-| 环境 | 版本与验证范围 |
-| --- | --- |
-| Windows | Node.js 22.22.0、Codex CLI 0.177.4。验证脚本和原生技能发现 |
-| Ubuntu 22.04 | WSL 2，Linux 版 Node.js 22.22.0 和 Codex CLI 0.177.4。验证脚本和原生技能发现 |
-| macOS | 采用同一验收流程，本次没有可用 macOS 主机 |
-| 桌面端 | 需要在可用客户端单独验证 |
+## GitHub Actions
 
-在每个目标平台运行 `node --test validation/workflow.test.mjs` 和 `node validation/discovery.mjs`。预期零测试失败，且八个技能均在 repo 范围启用。自动化测试使用 Node 内置测试框架，无需仓库和账号。测试中使用构造的评审 JSON，不对模型能力作推断。
+| 工作流 | 触发方式 | 验证范围 |
+| --- | --- | --- |
+| [CI](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/ci.yml) | main 推送、面向 main 的 PR、手动 | Ubuntu、Windows、macOS × Node.js 22 和 24。三个 Node.js 22 作业另用 Codex CLI 0.177.4 验证技能发现 |
+| [Codex Compatibility](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/codex-compatibility.yml) | 每周一 01:17 UTC、手动 | Ubuntu、Node.js 22、运行时解析的 `@openai/codex@latest` |
+
+在 Actions 页面选择工作流后点击 **Run workflow** 即可手动复测。每个作业在摘要中记录平台、实际版本和分项结果。若仅兼容性检查失败，先查看首次失败的 CLI 版本和 `skills/list` 返回结果。固定版由 CI 工作流显式指定，兼容性检查不会自动改动它。
+
+## 本地复测
+
+在仓库根目录运行 `node --test validation/*.test.mjs`，也可按下表单独执行。测试使用 Node 内置测试框架，无需安装项目依赖。
+
+| 命令 | 预期 |
+| --- | --- |
+| `node --test validation/integrity.test.mjs` | 脚本语法、八项技能的元数据及内部链接、JSON 配置、MIT 许可证和第三方来源完整。破坏临时副本时能检测失败 |
+| `node --test validation/workflow.test.mjs` | 无 Git、越序拦截、两种跳过、历史阻塞、并发接管、版本恢复和浏览器证据等场景通过 |
+| `node validation/discovery.mjs` | 启动已安装的 Codex，独立名单中的八个技能全部启用，作用域均为 repo，路径均指向临时项目 |
+
+技能发现支持将原生可执行文件路径作为第一个参数传入。CI 只在运行器临时目录安装 Codex，并通过 `KN_CODEX_DIR` 指定 npm 安装前缀。自动化测试使用构造的评审 JSON，不发起模型请求。卡片、子 Agent 问答、真实浏览器操作、权限提示和桌面端体验按下方清单单独验收。
 
 ### 客户端实测清单
 

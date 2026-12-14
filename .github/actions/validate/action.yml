@@ -1,0 +1,51 @@
+name: Validate KN Workflow Kit
+description: Run regression tests and optionally check native Codex skill discovery.
+inputs:
+  node-version:
+    description: Node.js major version
+    required: true
+  codex-version:
+    description: Codex npm version or tag. Empty skips native discovery.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+    - name: Test workflow, syntax and package integrity
+      id: tests
+      shell: bash
+      run: node --test validation/*.test.mjs
+    - name: Install Codex in temporary directory
+      if: inputs.codex-version != ''
+      shell: bash
+      env:
+        CODEX_VERSION: ${{ inputs.codex-version }}
+      run: |
+        npm install --prefix "$RUNNER_TEMP/kn-codex" --include=optional --ignore-scripts \
+          --no-save --no-package-lock --no-audit --no-fund "@openai/codex@$CODEX_VERSION"
+    - name: Check native skill discovery
+      id: discovery
+      if: inputs.codex-version != ''
+      shell: bash
+      env:
+        KN_CODEX_DIR: ${{ runner.temp }}/kn-codex
+      run: node validation/discovery.mjs
+    - name: Summarize checks
+      if: always()
+      shell: bash
+      env:
+        TESTS: ${{ steps.tests.outcome }}
+        DISCOVERY: ${{ steps.discovery.outcome }}
+        CODEX_VERSION: ${{ steps.discovery.outputs.version || inputs.codex-version || 'N/A' }}
+      run: |
+        {
+          echo "### $RUNNER_OS ($RUNNER_ARCH) · Node.js $(node --version)"
+          echo "- Tests: $TESTS"
+          echo "- Codex CLI: $CODEX_VERSION"
+          echo "- Native discovery: $DISCOVERY"
+        } >> "$GITHUB_STEP_SUMMARY"

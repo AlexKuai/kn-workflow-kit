@@ -1,0 +1,60 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {root, verifySkills} from './skills.mjs';
+
+const agents = path.join(root,'.agents');
+const kn = path.join(agents,'kn');
+const read = file => fs.readFileSync(file,'utf8').replaceAll('\r\n','\n');
+
+test('所有工具包和验证脚本通过 Node.js 语法检查',()=>{
+  for (const dir of [agents,path.join(root,'validation')]) {
+    for (const file of fs.readdirSync(dir,{recursive:true}).filter(p=>p.endsWith('.mjs'))) {
+      execFileSync(process.execPath,['--check',path.join(dir,file)],{windowsHide:true});
+    }
+  }
+});
+
+test('八项 KN 技能的名称、元数据和内部引用完整',()=>verifySkills(agents));
+
+test('技能丢失、名称错误或引用失效时检查必须失败',ctx=>{
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(),'kn-integrity-'));
+  ctx.after(()=>fs.rmSync(copy,{recursive:true,force:true,maxRetries:3}));
+  fs.cpSync(agents,copy,{recursive:true});
+  const plan = path.join(copy,'skills','kn-plan');
+  const missing = path.join(copy,'missing');
+  fs.renameSync(plan,missing);
+  assert.throws(()=>verifySkills(copy),/KN skill directories/);
+  fs.renameSync(missing,plan);
+  const file = path.join(plan,'SKILL.md');
+  const source = read(file);
+  fs.writeFileSync(file,source.replace('name: kn-plan','name: kn-other'));
+  assert.throws(()=>verifySkills(copy),/SKILL.md/);
+  fs.writeFileSync(file,source+'\n[引用](missing.md)');
+  assert.throws(()=>verifySkills(copy),/broken reference missing.md/);
+});
+
+test('运行配置、MIT 许可证和第三方移植来源齐全',()=>{
+  const config = JSON.parse(read(path.join(kn,'version.json')));
+  assert.ok(Number.isInteger(config.schema) && config.schema>0);
+  assert.equal(config.node,'>=22');
+  const license = read(path.join(root,'LICENSE'));
+  assert.equal(read(path.join(kn,'LICENSE')),license);
+  const sources = JSON.parse(read(path.join(kn,'licenses','sources.json')));
+  assert.deepEqual(Object.keys(sources).sort(),['compound-engineering-plugin','gsd-core','gstack','superpowers']);
+  const canonical = license.slice(license.indexOf('Permission is hereby granted')).trim();
+  assert.match(canonical,/THE SOFTWARE IS PROVIDED "AS IS"/);
+  for (const [name,ref] of Object.entries(sources)) {
+    const notice = read(path.join(kn,'licenses',name+'.txt'));
+    assert.match(notice,/Copyright \(c\) \d{4} .+/);
+    assert.ok(notice.trim().endsWith(canonical),name);
+    assert.match(ref.repository,/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/);
+    assert.match(ref.commit,/^[a-f0-9]{40}$/);
+    assert.ok(ref.files.length && ref.files.every(p=>typeof p==='string' && p.length));
+    assert.ok(ref.adaptedInto.length);
+    for (const target of ref.adaptedInto) assert.ok(fs.statSync(path.join(kn,target)).isFile(),target);
+  }
+});

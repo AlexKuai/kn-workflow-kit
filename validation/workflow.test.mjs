@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {spawnSync} from 'node:child_process';
+import {execFile,spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {menu} from '../.agents/kn/scripts/rules.mjs';
@@ -29,14 +29,29 @@ function sandbox(ctx){
   };
   install();
   let session='one', op, dir, accept='';
-  function call(...args) {
-    const child=spawnSync(process.execPath,['.agents/kn/scripts/kn.mjs',...args],{
-      cwd,windowsHide:true,encoding:'utf8',
-      env:{...process.env,KN_SESSION_ID:session,KN_ACCEPT_CHANGES:accept,PATH:at('missing-git')}
+  const cli='.agents/kn/scripts/kn.mjs';
+  function options(id) {
+    const env={...process.env,KN_SESSION_ID:id,KN_ACCEPT_CHANGES:accept};
+    // Windows can supply both Path and PATH. Leave only the deliberately empty search path.
+    for(const key of Object.keys(env)) if(key.toUpperCase()==='PATH') delete env[key];
+    env.PATH=at('missing-git');
+    return {cwd,windowsHide:true,encoding:'utf8',env};
+  }
+  function raceResume(id,task) {
+    return new Promise((resolve,reject)=>{
+      execFile(process.execPath,[cli,'resume',task],options(id),(error,stdout)=>{
+        if(error && error.code!==1) return reject(error);
+        try {resolve({id,status:error?.code ?? 0,reply:JSON.parse(stdout)});}
+        catch(e){reject(e);}
+      });
     });
+  }
+  function call(...args) {
+    const child=spawnSync(process.execPath,[cli,...args],options(session));
     if(child.error)throw child.error;
     assert.ok(child.stdout,child.stderr);
     const res=JSON.parse(child.stdout);
+    assert.equal(child.status,res.error ? 1 : 0,child.stdout);
     if(res.next)assert.equal(res.next.filter(x=>x.recommended).length,1);
     return res;
   }
@@ -58,7 +73,7 @@ function sandbox(ctx){
   }
   function doPlan(){ok('plan','首次需求');return finish();}
   function doCode(){ok('code');return finish();}
-  return {at,ok,fail,install,finish,doPlan,doCode,write:(p,s)=>fs.writeFileSync(at(p),s),
+  return {at,ok,fail,install,finish,doPlan,doCode,raceResume,write:(p,s)=>fs.writeFileSync(at(p),s),
     bind:s=>session=s,accept:s=>accept=s,dir:()=>dir};
 }
 test('无 Git、参数和白名单、规划与代码建议、归档及新建',ctx=>{
@@ -216,10 +231,62 @@ test('无法委派时不伪造评审，记录原因且允许重新发起或补�
   fail('done');ok('plan','继续补充');assert.equal(finish().round,2);
 });
 test('所有状态唯一推荐，菜单包含状态和暂停',()=>{
-  for(const state of ['planned','plan-pass','plan-advice','plan-blocked','plan-incomplete',
+  for(const state of ['planned','plan-pass','plan-advice','plan-blocked','plan-incomplete','plan-changed',
     'coded','code-pass','code-advice','code-blocked','code-incomplete']){
     const list=menu({state,issues:[]});
     assert.equal(list.filter(x=>x.recommended).length,1);
     for(const key of ['$kn-status','$kn-pause']) assert.ok(list.some(x=>x.command===key));
   }
+});
+
+test('两个会话同时恢复同一任务，只有一个会话能继续，失效操作不可写入',async ctx=>{
+  const {ok,fail,doPlan,bind,dir,raceResume}=sandbox(ctx);
+  const {task}=doPlan();
+  const {operation}=ok('code');
+  fs.writeFileSync(path.join(dir(),operation.draft),'原有进度');
+  ok('pause');
+  const replies=await Promise.all(['two','three'].map(id=>raceResume(id,task)));
+  assert.deepEqual(replies.map(r=>r.status).sort(),[0,1]);
+  const winner=replies.find(r=>r.status===0);
+  const loser=replies.find(r=>r.status===1);
+  assert.equal(winner.reply.restored,true);
+  assert.ok(loser.reply.error);
+  bind(loser.id);
+  assert.equal(ok('status').task,null);
+  fail('checkpoint',winner.reply.operation.id,'不能写入');
+  bind(winner.id);
+  const resumed=ok('status');
+  assert.equal(resumed.task,task);
+  assert.notEqual(resumed.operation.draft,operation.draft);
+  assert.equal(fs.readFileSync(path.join(dir(),resumed.operation.draft),'utf8'),'原有进度');
+  const state=()=>fs.readFileSync(path.join(dir(),'task.json'),'utf8');
+  const before=state();
+  fail('checkpoint',operation.id,'旧会话');
+  fail('finish',operation.id);
+  fail('done');
+  assert.equal(state(),before);
+  assert.ok(ok('checkpoint',resumed.operation.id,'继续实现').checkpointed);
+});
+
+test('评审身份、模型、思考强度和浏览器证据均需满足约束',ctx=>{
+  const {ok,fail,write,doPlan,doCode,finish}=sandbox(ctx);
+  write('index.html','<h1>网页</h1>');
+  doPlan();
+  const first=report();
+  ok('review-plan');finish(first);
+  doCode();const {operation}=ok('review-code');
+  finish(first,{},true);
+  finish(report([],{independent:false}),{},true);
+  for(const override of [{model:'different'},{effort:'low'},{source:''}]) {
+    finish(report(),{runtime:{main,reviewer:{...main,...override}}},true);
+  }
+  assert.equal(ok('status').operation.id,operation.id);
+  const browser={tool:'playwright',ran:true,evidence:'fixture'};
+  for(const missing of [{evidence:'  '},{ran:false},{tool:'other'}]) {
+    assert.equal(finish(report([],{browser:{...browser,...missing}})).state,'code-incomplete');
+    fail('done');
+    ok('review-code');
+  }
+  assert.equal(finish(report([],{browser})).state,'code-pass');
+  ok('done');
 });

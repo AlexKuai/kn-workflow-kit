@@ -1,5 +1,10 @@
 # KN Workflow Kit
 
+[![CI](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/ci.yml)
+[![Codex Compatibility](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/codex-compatibility.yml/badge.svg?branch=main)](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/codex-compatibility.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933.svg)](https://nodejs.org/)
+
 在 Codex 中按需求规划、独立评审、实现、复审。一次发一条命令，跟着回执中带 ⭐ 的选项走，也可以选同一列表里的其他命令。
 
 ## 安装与更新
@@ -70,12 +75,24 @@ $kn-done
 
 ## 维护与验证
 
+推送到 `main`、向 `main` 提交 PR 或手动运行 CI 时，GitHub Actions 会并行执行以下检查。
+
+| 运行环境 | Node.js 22 | Node.js 24 |
+| --- | --- | --- |
+| Ubuntu | 自动化测试 + Codex 技能发现 | 自动化测试 |
+| Windows | 自动化测试 + Codex 技能发现 | 自动化测试 |
+| macOS | 自动化测试 + Codex 技能发现 | 自动化测试 |
+
+日常 CI 使用 Codex CLI `0.177.4`。独立的 Codex Compatibility 工作流每周一北京时间 09:17 在 Ubuntu 上使用 npm 最新稳定版执行相同测试和技能发现，也支持手动运行。两者均不需要 Codex 账号或 API 密钥。
+
+在仓库根目录本地复测：
+
 ```sh
-node --test validation/workflow.test.mjs
+node --test validation/*.test.mjs
 node validation/discovery.mjs
 ```
 
-第一条在临时项目中运行状态机和恢复测试，屏蔽 Git 命令。评审结果使用测试数据。第二条启动本机 Codex app-server，以隔离的 CODEX_HOME 调用 skills/list，不发起模型请求。可在命令后指定 Codex 可执行文件。Windows 上如果 codex 是 npm 脚本包装器，可传入实际 codex.exe 路径。
+第一条检查脚本语法、技能完整性和许可证，并在屏蔽 Git 命令的临时项目中验证状态流转、并发和恢复。第二条启动本机 Codex app-server，以隔离的 CODEX_HOME 调用 skills/list，不发起模型请求。可在命令后指定 Codex 可执行文件。Windows 上如果 codex 是 npm 脚本包装器，可传入实际 codex.exe 路径。
 
 完整验收还需在目标客户端运行真实模型会话，检查卡片、评审问答、权限提示、浏览器证据和回执。平台与人工验收步骤见 [验证说明](validation/README.md)。
 
