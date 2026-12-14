@@ -55,7 +55,10 @@ try {
       for(const skill of skills) {
         assert.equal(skill.enabled,true,skill.name);
         const local = path.join(cwd,'.agents','skills',skill.name,'SKILL.md');
-        assert.equal(fs.realpathSync(skill.path),fs.realpathSync(local),skill.name);
+        // Windows runner TEMP may use an 8.3 alias while Codex reports the long path.
+        const actual = fs.statSync(skill.path,{bigint:true});
+        const source = fs.statSync(local,{bigint:true});
+        assert.deepEqual([actual.dev,actual.ino],[source.dev,source.ino],skill.name);
       }
       success=true;
       break;
