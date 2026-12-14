@@ -13,15 +13,23 @@
 
 ## 本地复测
 
+完整用户手册位于 [用户手册](../.agents/kn/用户手册.md)。使用方式变化时同步修改命令表、状态表、案例、图表和独立预期。CI 的中文与手册作业单独在 Ubuntu 运行。
+
 在仓库根目录运行 `node --test validation/*.test.mjs`，也可按下表单独执行。测试使用 Node 内置测试框架，无需安装项目依赖。
 
 | 命令 | 预期 |
 | --- | --- |
+| `node validation/language.mjs` | 在完整 Git 历史中校验中文提交。GitHub PR 事件另检查源分支提交、标题和非模板正文 |
+| `node --test validation/language.test.mjs` | 中文规则正反例均通过 |
+| `node --test validation/manual.test.mjs` | 核对章节、命令参数、状态、推荐顺序和案例，按实际脚本回放，评审使用预设数据 |
+| `node validation/render.mjs` | 在装有 mmdc 和 Chrome 的环境分批渲染全部 Mermaid 图，检查 SVG 内容与数量 |
 | `node --test validation/integrity.test.mjs` | 脚本语法、八项技能的元数据及内部链接、JSON 配置、MIT 许可证和第三方来源完整。破坏临时副本时能检测失败 |
 | `node --test validation/workflow.test.mjs` | 无 Git、越序拦截、两种跳过、历史阻塞、并发接管、版本恢复和浏览器证据等场景通过 |
 | `node validation/discovery.mjs` | 启动已安装的 Codex，独立名单中的八个技能全部启用，作用域均为 repo，路径均指向临时项目 |
 
 技能发现支持将原生可执行文件路径作为第一个参数传入。CI 只在运行器临时目录安装 Codex，并通过 `KN_CODEX_DIR` 指定 npm 安装前缀。自动化测试使用构造的评审 JSON，不发起模型请求。卡片、子 Agent 问答、真实浏览器操作、权限提示和桌面端体验按下方清单单独验收。
+
+渲染可使用 `@mermaid-js/mermaid-cli@11.16.0`，也可将它的 `src/cli.js` 绝对路径作为第一个参数传入（推荐 Windows 使用）。需要指定浏览器时设置 `PUPPETEER_EXECUTABLE_PATH`。这些依赖仅用于开发验证。
 
 ### 客户端实测清单
 

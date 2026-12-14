@@ -1,0 +1,150 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import fs from 'node:fs';
+import {root,expected} from './skills.mjs';
+import {sandbox,issue,report} from './fixture.mjs';
+import {authorize,menu} from '../.agents/kn/scripts/rules.mjs';
+
+const manualPath=path.join(root,'.agents','kn','用户手册.md');
+const manual=fs.readFileSync(manualPath,'utf8').replaceAll('\r','');
+const rows=tag=>manual.split('<!-- '+tag+' -->\n')[1].split('\n\n')[0].split('\n')
+  .slice(2).map(row=>row.split('|').slice(1,-1).map(x=>x.trim().replaceAll('`','')));
+const args=Object.fromEntries(rows('命令表').map(([cmd,argument])=>[cmd,argument==='—'?'':argument]));
+const states=rows('状态表');
+const unbound=['idle','paused'];
+function checkMenu(state,next) {
+  const row=states.find(r=>r[0]===state);
+  assert.ok(row,state);
+  const legal=[row[2],...(row[3]==='—'?[]:row[3].split('、')),'$kn-status'];
+  // 中断时暂停是恢复之外的第二个操作，状态查询排在最后。
+  if(state==='interrupted')legal.splice(1,0,'$kn-pause');
+  else if(!unbound.includes(state))legal.push('$kn-pause');
+  assert.deepEqual(next.map(x=>x.command),legal,state);
+  assert.deepEqual(next.filter(x=>x.recommended).map(x=>x.command),[row[2]]);
+}
+
+test('手册目录、章节、相对链接和场景标记可用',()=>{
+  const headings=[...manual.matchAll(/^## (\d+) (.+)$/gm)];
+  assert.deepEqual(headings.map(m=>Number(m[1])),Array.from({length:20},(_,i)=>i+1));
+  const anchors=headings.map(m=>m[1]+'-'+m[2]);
+  for(const id of anchors)assert.ok(manual.includes('](#'+id+')'),id);
+  for(const [,link] of manual.matchAll(/\]\(#([^)]+)\)/g))assert.ok(anchors.includes(link),link);
+  for(const rel of ['README.md','CONTRIBUTING.md','AGENTS.md','validation/README.md']) {
+    const md=fs.readFileSync(path.join(root,rel),'utf8');
+    for(const [,target] of md.matchAll(/\]\(([^)\s#]+)/g)) {
+      if(!target.includes('://'))assert.ok(fs.existsSync(path.resolve(root,path.dirname(rel),target)),rel+' '+target);
+    }
+  }
+  assert.ok(fs.readFileSync(path.join(root,'README.md'),'utf8').includes('](.agents/kn/用户手册.md)'));
+  assert.deepEqual(Object.keys(args).sort(),expected.map(k=>'$'+k));
+  assert.deepEqual(states.map(row=>row[0]).sort(),['idle','paused','interrupted','plan-changed','planned',
+    'plan-pass','plan-blocked','plan-advice','plan-incomplete','coded','code-pass','code-blocked','code-advice','code-incomplete'].sort());
+  assert.deepEqual([...scenarios.keys()].sort(),Object.keys(cases).sort());
+  assert.equal(scenarios.size,manual.match(/<!-- 场景 /g).length);
+});
+
+test('逐项核对手册 14 种情形下的白名单、推荐项及参数规则',()=>{
+  for(const [state] of states) {
+    const hasPlanIssues=['plan-advice','plan-blocked'].includes(state);
+    const t=unbound.includes(state)?null:{state,op:state==='interrupted'?{}:null,
+      issues:hasPlanIssues?[{phase:'plan',status:'open'}]:[]};
+    const next=menu(t,state==='paused');
+    checkMenu(state,next);
+    for(const skill of expected) {
+      const name='$'+skill, action=skill.slice(3);
+      const item=next.find(x=>x.command===name);
+      const label=name==='$kn-plan'?args[name].split(' 或 ')[hasPlanIssues?1:0]:args[name];
+      if(item) assert.equal(item.argument,label,state+' '+name);
+      for(const input of ['','测试']) {
+        const allowed=item && (input?label!=='':!label.startsWith('<'));
+        const invoke=()=>authorize(t,action,input);
+        if(allowed)assert.doesNotThrow(invoke,state+' '+name);
+        else assert.throws(invoke,state+' '+name);
+      }
+    }
+  }
+});
+
+const scenarios=new Map([...manual.matchAll(/<!-- 场景 (\w+) -->\n```text\n([\s\S]+?)\n```/g)]
+  .map(([,name,body])=>[name,body.split('\n')]));
+// Each step independently specifies the expected result. ! means refusal without changes.
+const cases={
+  quick:['planned','plan-pass','coded','code-pass','done'],
+  invalid:['!','!','planned','!','!','planned'],
+  skip:['planned','coded','planned','coded','code-pass','done'],
+  replan:['planned','plan-blocked','planned','plan-pass','plan-pass','coded'],
+  switch:['planned','paused','planned','coded','code-pass','done','planned','planned'],
+  fix:['planned','coded','code-blocked','coded','code-pass','done'],
+  advice:['planned','plan-advice','coded','code-advice','code-advice','done'],
+  web:['planned','coded','code-incomplete','!','code-advice','planned','coded','code-pass','done'],
+  carry:['planned','plan-blocked','planned','coded','code-blocked','planned','coded','code-pass','done'],
+  interrupt:['planned','interrupted','interrupted','coded','code-pass','done','planned']
+};
+function reviewInput(name,outcome,index) {
+  const old=name==='advice'?'F2':'F1';
+  const data={};
+  if(name==='web' && outcome!=='code-incomplete')data.browser={tool:'playwright',ran:true,evidence:'模拟页面证据'};
+  if(name==='carry'&&index===4)data.resolved={F1:'权限验证已实现'};
+  if(name==='carry'&&index===7)data.resolved={F2:'旧入口已移除'};
+  if(name==='web'&&index===7||name==='fix'&&index===4||name==='replan'&&index===3)data.resolved={F1:'复核通过'};
+  const findings=outcome.endsWith('blocked')?[issue('P1')]:outcome.endsWith('advice')?[issue()]:[];
+  if(name==='advice'&&index===4)findings[0].id=old;
+  return report(findings,data);
+}
+for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,ctx=>{
+  const {at,ok,fail,finish,write,dir}=sandbox(ctx);
+  assert.ok(fs.existsSync(at('.agents','kn','用户手册.md')));
+  if(name==='web')write('index.html','<title>模拟网页</title>');
+  if(name==='fix')write('sum.cjs','module.exports=a=>a.reduce((x,y)=>x+y)');
+  const lines=scenarios.get(name);
+  assert.equal(lines.length,steps.length);
+  let task,paused,previous,round=0,plan=0,code=0,state='idle';
+  for(const [i,line] of lines.entries()) {
+    const [,skill,arg='']=line.match(/^\$(kn-[a-z-]+)(?: (.*))?$/);
+    assert.ok(expected.includes(skill));
+    const command=skill.slice(3), outcome=steps[i];
+    if(outcome==='!'){
+      const before=ok('status');
+      const file=before.task && path.join(dir(),'task.json');
+      const content=file && fs.readFileSync(file,'utf8');
+      fail(command,...arg?[arg]:[]);
+      assert.deepEqual(ok('status'),before);
+      if(file)assert.equal(fs.readFileSync(file,'utf8'),content);
+      continue;
+    }
+    // A bare resume in the switch example represents choosing A from the card.
+    const detail=command==='resume'&&paused?paused:arg;
+    let result=ok(command,...detail?[detail]:[]);
+    if(command==='plan'){
+      if(!task){
+        assert.notEqual(result.task,previous);
+        task=result.task;round=1;plan=code=0;
+      } else if(state.startsWith('code'))round++;
+      plan++;
+      result=finish(undefined,{handled:{F1:'已按案例修订'}});
+    } else if(command.startsWith('review-')){
+      result=finish(reviewInput(name,outcome,i));
+    } else if(command==='code' && outcome==='interrupted'){
+      result=ok('checkpoint',result.operation.id,'中断前的进度');
+    } else if(command==='code' || result.continueAction==='code'){
+      if(command==='resume')assert.equal(result.operation.notes[0].note,'中断前的进度');
+      write('example.js','// 模拟实现 '+(++code));
+      result=finish(undefined,{handled:{F1:'已修复'}});
+    } else if(command==='resume'){
+      task=paused;paused=null;round=plan=1;code=0;
+    }
+    if(['done','paused'].includes(outcome)){
+      assert.equal(result.released,task);
+      if(outcome==='paused')paused=task;
+      else assert.ok(fs.existsSync(path.join(dir(),'summary.md')));
+      previous=task;task=null;
+    } else {
+      assert.equal(result.task,task);
+      assert.equal(result.operation?'interrupted':result.state,outcome);
+    }
+    assert.deepEqual([result.round,result.plan,result.code],[round,plan,code],line);
+    checkMenu(outcome==='done'?'idle':outcome,result.next);
+    state=outcome;
+  }
+});
