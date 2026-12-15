@@ -32,7 +32,9 @@ cp -R .agents/. /path/to/project/.agents/
 codex --approve-for-me --enable default_mode_request_user_input
 ```
 
-CLI 版本不支持实验开关时，使用普通模式启动。桌面端在目标工作目录新建对话，使用客户端可用的权限和交互选项。输入 `$` 查找技能。卡片不可用时改用编号选择。自动审批仍受宿主策略限制。网页评审需要评审子 Agent 能使用 Playwright MCP 或项目内可用的 Playwright。
+CLI 版本不支持实验开关时，使用普通模式启动。桌面端在目标工作目录新建对话，使用客户端可用的权限和交互选项。输入 `$` 查找技能。自动审批仍受宿主策略限制。网页评审需要评审子 Agent 能使用 Playwright MCP 或项目内可用的 Playwright。
+
+**回答问题**　KN 优先使用同步卡片。异步卡片可能折叠在终端的 `Queued follow-up inputs` 区域，按界面提示用 `Shift + ←` 展开。也可以直接在原对话中回复编号或文字。已登记的问题未答时，相关操作不会完成。用 `$kn-status` 查看待答问题，中断后用 `$kn-resume` 继续。详见[交互式问答](.agents/kn/用户手册.md#11-交互式问答)。
 
 ## 开始工作
 

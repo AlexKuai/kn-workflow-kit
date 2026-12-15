@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { authorize, check, hasText, inCode, review, revise } from './rules.mjs';
 import { hash, safePath, dirOf, read, snapshot, write } from './workspace.mjs';
+import { ask, answer, requireAnswered } from './questions.mjs';
 import { session, hasSession, now, all, create, save, inspect, locked, result, view, setHead } from './store.mjs';
 
 const [cmd = 'status', ...args] = process.argv.slice(2);
@@ -95,6 +96,7 @@ function checkpoint(t) {
 
 function unavailable(t) {
   const op = currentOp(t);
+  requireAnswered(op);
   const reason = args.slice(1).join(' ').trim();
   check(op.action.startsWith('review-') && reason, '仅用于记录独立评审无法进行的原因');
   const phase = op.action.slice(7);
@@ -108,6 +110,7 @@ function unavailable(t) {
 
 function finish(t) {
   const op = currentOp(t);
+  requireAnswered(op);
   check(args.length === 1,'finish 只接受操作编号');
   const file = p=>safePath(dirOf(t),p);
   const data = read(file(op.payload));
@@ -176,6 +179,13 @@ function stop(t,action) {
 
 function run() {
   const t = mine();
+  if (cmd === 'ask' || cmd === 'answer') {
+    const op = currentOp(t);
+    const extra = cmd === 'ask' ? {delivery:ask(op,args.slice(1),now())} :
+      {answer:answer(t,args.slice(1),now())};
+    save(t,'checkpoint',{id:op.id,...op.notes.at(-1)});
+    return result(t,extra);
+  }
   if (cmd === 'checkpoint') return checkpoint(t);
   if (cmd === 'finish') return finish(t);
   if (cmd === 'unavailable') return unavailable(t);

@@ -22,6 +22,7 @@
 | `node validation/language.mjs` | 在完整 Git 历史中校验中文提交。GitHub PR 事件另检查源分支提交、标题和非模板正文 |
 | `node --test validation/language.test.mjs` | 中文规则正反例均通过 |
 | `node --test validation/manual.test.mjs` | 核对章节、命令参数、状态、推荐顺序和案例，按实际脚本回放，评审使用预设数据 |
+| `node --test validation/questions.test.mjs` | 模拟宿主工具可用性，核对同步优先、异步和文字提示、待答拦截、原答保存、状态查询及中断恢复 |
 | `node validation/render.mjs` | 在装有 mmdc 和 Chrome 的环境分批渲染全部 Mermaid 图，检查 SVG 内容与数量 |
 | `node --test validation/integrity.test.mjs` | 脚本语法、八项技能的元数据及内部链接、JSON 配置、MIT 许可证和第三方来源完整。破坏临时副本时能检测失败 |
 | `node --test validation/workflow.test.mjs` | 无 Git、越序拦截、两种跳过、历史阻塞、并发接管、版本恢复和浏览器证据等场景通过 |
@@ -31,10 +32,16 @@
 
 渲染可使用 `@mermaid-js/mermaid-cli@11.16.0`，也可将它的 `src/cli.js` 绝对路径作为第一个参数传入（推荐 Windows 使用）。需要指定浏览器时设置 `PUPPETEER_EXECUTABLE_PATH`。这些依赖仅用于开发验证。
 
+### 终端问答复测
+
+在两个独立的无 Git 临时项目中分别运行 `codex --enable default_mode_request_user_input` 和 `codex --disable default_mode_request_user_input`。发送 `$kn-plan 规划读取数字列表的命令行工具，先让我用卡片选择默认输出最大值还是最小值`。记录客户端实际提供的工具。开关只作用于当前进程。
+
+Windows 上使用 Codex CLI 0.177.4 实测，启用时同步卡片直接获得焦点，方向键选择第二项并回车后记录了最小值。关闭时显示异步队列和编号提示，`Shift + ←` 可展开卡片。保持未答直到卡片消失，在同一会话输入 `2` 后原任务继续，规划采用最小值。其他客户端按实际能力验证，桌面端需单独点击测试。
+
 ### 客户端实测清单
 
 1. 建立含中文和空格的临时目录，合并复制 .agents，启动普通会话。发送 `$kn-status` 检查无任务，尝试 `$kn-code` 应拒绝且没有业务改动。
-2. 发送 `$kn-plan 创建一个单页计数器，含加一和重置按钮`。要求规划前询问负数策略。核实可用时使用卡片，并在结果中展示模型来源和唯一推荐。
+2. 发送 `$kn-plan 创建一个单页计数器，含加一和重置按钮，规划前请让我选择是否允许负数`。同步卡片可用时检查是否直接显示。只有异步卡片时，核实主会话显示相同的编号、推荐项和展开提示。先不回答，检查操作未完成。用 `$kn-status` 查看问题，回复第二项，核对实际决定和唯一推荐。另测卡片失效后用自由文本回答及暂停恢复。记录客户端类型和实际工具，接口测试不能代替终端按键或桌面点击。
 3. 启动独立规划评审，提供补充材料后再次评审，确认两次 Agent ID 不同。对同一次评审的澄清确认主会话转问同一子 Agent。
 4. 实现后执行 `$kn-pause`。覆盖更新并在新会话 `$kn-resume`，核对轮次、版本、代码、原有自定义技能。强制中断一次再恢复，确认不会重复写入。
 5. 代码评审要求 Playwright 分别验证移动和桌面视口及重置行为。禁用浏览器时不得通过。恢复后重新评审，留存实测依据。再次补充需求后仍用同一任务，轮次增加。
