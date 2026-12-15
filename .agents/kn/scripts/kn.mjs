@@ -6,7 +6,8 @@ import { ask, answer, requireAnswered } from './questions.mjs';
 import { session, hasSession, now, all, create, save, inspect, locked, result, view, setHead } from './store.mjs';
 
 const [cmd = 'status', ...args] = process.argv.slice(2);
-const input = args.join(' ').trim();
+const namedPlan = cmd === 'plan' && args.length>1 && args[0] === '--title';
+const input = namedPlan ? args[3] : args.join(' ').trim();
 const mine = () => all().find(t => t.owner === session);
 const output = data => console.log(JSON.stringify(data,null,2));
 const phases = ['plan','code','review-plan','review-code'];
@@ -57,10 +58,7 @@ function resume(t) {
 }
 
 function start(t,action,text) {
-  if (!t) {
-    t = create();
-    t.title = text.slice(0,100);
-  }
+  if (!t) t = create(text,namedPlan ? args[1] : undefined);
   const env = inspect(t);
   if (env.planChanged) check(action === 'plan' && hasText(text),'规划文件发生外部变化，请明确依据并重新规划');
   const snap = env.current;
@@ -217,11 +215,13 @@ function run() {
 try {
   check(Number(process.versions.node.split('.')[0])>=22,'需要 Node.js 22+');
   check(hasSession,'缺少线程标识，请为当前会话指定独立的 KN_SESSION_ID');
+  if (namedPlan) check(args.length===4 && args[2]==='--' && hasText(input),
+    '命名规划需要独立的名称及完整需求参数');
   if (cmd==='status') output(run());
   else {
     // Only preflight unbound sessions. Bound sessions need a fresh workspace view under lock.
     if (!['checkpoint','finish','restart'].includes(cmd) && !mine()) authorize(null,cmd,input);
-    output(locked(run));
+    output(locked(run,cmd==='plan' ? 5000 : 0));
   }
 } catch (e) {
   let state = {};

@@ -189,12 +189,12 @@ test('所有状态唯一推荐，菜单包含状态和暂停',()=>{
 });
 
 test('两个会话同时恢复同一任务，只有一个会话能继续，失效操作不可写入',async ctx=>{
-  const {ok,fail,doPlan,bind,dir,raceResume}=sandbox(ctx);
+  const {ok,fail,doPlan,bind,dir,concurrent}=sandbox(ctx);
   const {task}=doPlan();
   const {operation}=ok('code');
   fs.writeFileSync(path.join(dir(),operation.draft),'原有进度');
   ok('pause');
-  const replies=await Promise.all(['two','three'].map(id=>raceResume(id,task)));
+  const replies=await Promise.all(['two','three'].map(id=>concurrent(id,'resume',task)));
   assert.deepEqual(replies.map(r=>r.status).sort(),[0,1]);
   const winner=replies.find(r=>r.status===0);
   const loser=replies.find(r=>r.status===1);
