@@ -47,6 +47,24 @@ test('手册目录、章节、相对链接和场景标记可用',()=>{
   assert.equal(scenarios.size,manual.match(/<!-- 场景 /g).length);
 });
 
+test('手册区分 CLI 恢复入口与任务恢复，覆盖原线程和解绑情形',()=>{
+  const section=manual.split('### 日常启动、关闭与恢复会话\n')[1]?.split(/^##+ /m)[0];
+  assert.ok(section);
+  const flags='--approve-for-me --enable default_mode_request_user_input';
+  const shell=[...section.matchAll(/^```sh\n([^\n]+)\n```$/gm)].map(m=>m[1]);
+  assert.deepEqual(shell,['codex resume --last','codex resume','codex'].map(cmd=>cmd+' '+flags));
+  assert.match(section,/`\/resume`/);
+  assert.match(section,/```mermaid\nflowchart/);
+  const cases=rows('会话恢复');
+  assert.deepEqual(cases.map(([scenario,bound,action])=>[scenario,bound,action]),[
+    ['原会话，命令已完成','是','按回执继续'],
+    ['原会话，命令中断','是','$kn-resume'],
+    ['全新会话','否','$kn-resume 任务ID'],
+    ['已暂停','否','$kn-resume 任务ID'],
+    ['已归档','否','不可恢复']
+  ]);
+});
+
 test('逐项核对手册 14 种情形下的白名单、推荐项及参数规则',()=>{
   for(const [state] of states) {
     const hasPlanIssues=['plan-advice','plan-blocked'].includes(state);

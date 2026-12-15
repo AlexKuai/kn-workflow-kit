@@ -29,9 +29,12 @@ function sandbox(ctx){
   let session='one', op, dir, accept='';
   const cli='.agents/kn/scripts/kn.mjs';
   function options(id) {
-    const env={...process.env,KN_SESSION_ID:id,KN_ACCEPT_CHANGES:accept};
-    // Windows can supply both Path and PATH. Leave only the deliberately empty search path.
-    for(const key of Object.keys(env)) if(key.toUpperCase()==='PATH') delete env[key];
+    const env={...process.env,KN_ACCEPT_CHANGES:accept};
+    // 清除宿主会话和搜索路径，Windows 环境变量名不区分大小写。
+    for(const key of Object.keys(env)) {
+      if(['PATH','KN_SESSION_ID','CODEX_THREAD_ID','CODEX_SESSION_ID'].includes(key.toUpperCase())) delete env[key];
+    }
+    Object.assign(env,typeof id==='string'?{KN_SESSION_ID:id}:id);
     env.PATH=at('missing-git');
     return {cwd,windowsHide:true,encoding:'utf8',env};
   }
