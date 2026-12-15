@@ -11,8 +11,14 @@ export function requireAnswered(op) {
   check(!pendingQuestion(op),'仍有待答问题，请先取得用户实际回答');
 }
 
-export function ask(op, [available,title,...labels], at) {
+export function ask(op, args, at) {
   requireAnswered(op);
+  let roles;
+  if(args[0]?.startsWith('--roles=')){
+    roles=[...new Set(args.shift().slice(8).split(','))];
+    check(roles.every(r=>Object.hasOwn(op.panel?.members??{},r)),'提问角色尚未登记');
+  }
+  const [available,title,...labels]=args;
   const capabilities = new Set(available?.split(','));
   check(capabilities.size && [...capabilities].every(x=>['sync','async','cli','text'].includes(x)),
     '请按当前工具可用性标注 sync、async、cli 或 text');
@@ -22,7 +28,7 @@ export function ask(op, [available,title,...labels], at) {
   check(hasText(title) && options.length>=2 && options.length<=3 &&
     options.every(hasText) && new Set(options).size===options.length,
     '请提供问题及 2–3 个不同的选项，推荐项放在第一位');
-  const question = {id:randomUUID(),title,options,recommended:1};
+  const question = {id:randomUUID(),title,options,recommended:1,...(roles?{roles}:{})};
   const lines = options.map((s,i)=> (i+1)+'. '+s+(i===0?' ⭐ 推荐':''));
   const note = [title,...lines].join('\n');
   op.notes.push({at,note,question});
@@ -51,7 +57,7 @@ export function answer(t, args, at) {
     check(selected,'选项编号超出范围，请明确选择或用文字说明');
     value = selected;
   }
-  const reply = {id,raw,value};
+  const reply = {id,raw,value,...(q.roles?{roles:q.roles}:{})};
   const note = q.title+'\n用户确认：'+value;
   t.op.notes.push({at,note,answer:reply});
   t.decisions.push(note);

@@ -5,12 +5,20 @@
     "files": [
       "skills/ce-plan/SKILL.md",
       "skills/ce-doc-review/references/walkthrough.md",
-      "skills/ce-code-review/SKILL.md"
+      "skills/ce-code-review/SKILL.md",
+      "skills/ce-code-review/references/dispatch-reviewers.md",
+      "skills/ce-code-review/references/finish-input.md",
+      "skills/ce-code-review/references/persona-catalog.md",
+      "skills/ce-code-review/references/finish-merge.md",
+      "skills/ce-code-review/references/subagent-template.md",
+      "skills/ce-code-review/scripts/findings-mechanics.py"
     ],
     "adaptedInto": [
       "workflows/plan.md",
-      "workflows/review.md"
-    ]
+      "workflows/review.md",
+      "scripts/panel.mjs"
+    ],
+    "reuseNotes": "licenses/复用对照.md"
   },
   "superpowers": {
     "repository": "https://github.com/obra/superpowers",
@@ -18,12 +26,15 @@
     "files": [
       "skills/requesting-code-review/SKILL.md",
       "skills/subagent-driven-development/task-reviewer-prompt.md",
-      "skills/subagent-driven-development/re-review-prompt.md"
+      "skills/subagent-driven-development/re-review-prompt.md",
+      "skills/subagent-driven-development/scripts/review-package"
     ],
     "adaptedInto": [
       "reviewers/independent.md",
-      "workflows/code.md"
-    ]
+      "workflows/code.md",
+      "reviewers/code.md"
+    ],
+    "reuseNotes": "licenses/复用对照.md"
   },
   "gsd-core": {
     "repository": "https://github.com/open-gsd/gsd-core",
@@ -36,18 +47,24 @@
     "adaptedInto": [
       "workflows/recovery.md",
       "reviewers/plan.md"
-    ]
+    ],
+    "reuseNotes": "licenses/复用对照.md"
   },
   "gstack": {
     "repository": "https://github.com/garrytan/gstack",
     "commit": "6bcdf07b377de1a4a51e62b1bc225b0d377a8701",
     "files": [
       "review/SKILL.md",
-      "qa-only/SKILL.md"
+      "qa-only/SKILL.md",
+      "review/checklist.md",
+      "bin/gstack-skill-contract",
+      "lib/skill-contract.ts"
     ],
     "adaptedInto": [
       "reviewers/code.md",
-      "reviewers/browser.md"
-    ]
+      "reviewers/browser.md",
+      "scripts/panel.mjs"
+    ],
+    "reuseNotes": "licenses/复用对照.md"
   }
 }
