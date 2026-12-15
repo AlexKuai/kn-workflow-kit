@@ -6,6 +6,7 @@ import { read, safePath, dirOf, write, hash, snapshot, changes } from './workspa
 import { check, menu } from './rules.mjs';
 import { hints } from './runtime.mjs';
 import { pendingQuestion } from './questions.mjs';
+import { isTaskId, nextId, taskLabel } from './naming.mjs';
 
 const tasks = () => safePath('tasks');
 export const now = () => new Date().toISOString();
@@ -16,7 +17,7 @@ export function all() {
   if (!fs.existsSync(tasks())) return [];
   const list = [];
   for (const id of fs.readdirSync(tasks())) {
-    if (!/^KN-\d{8}-[a-f0-9]{8}$/.test(id)) continue;
+    if (!isTaskId(id)) continue;
     const file = safePath('tasks',id,'task.json');
     if (!fs.existsSync(file)) continue;
     const t = read(file);
@@ -27,23 +28,35 @@ export function all() {
 }
 
 // Serialize short state transitions only. No lock is held while a model is working.
-export function locked(fn) {
+export function locked(fn, waitMs = 0) {
   fs.mkdirSync(safePath(),{recursive:true,mode:0o700});
   const file = safePath('transaction.lock');
   const token = randomUUID();
   const candidate = safePath('lock-' + token);
   write(candidate,{token,pid:process.pid,host:hostname(),at:now()});
   try {
-    for (let tries=0;;tries++) {
+    const deadline = Date.now()+waitMs;
+    let reclaimed = false;
+    for (;;) {
       try { fs.linkSync(candidate,file); break; }
       catch (err) {
         if (err.code !== 'EEXIST') throw err;
-        const old = read(file);
+        let old;
+        try { old = read(file); }
+        catch (e) {
+          if (e.code === 'ENOENT') continue; // 读取期间持有者已释放。
+          throw e;
+        }
         let dead = false;
         if (old.host === hostname()) {
           try { process.kill(old.pid,0); } catch (e) { dead = e.code === 'ESRCH'; }
         }
-        check(dead && tries === 0, '有其他状态事务正在运行，请稍后重试。跨主机遗留锁须先确认原进程已停止');
+        if (!dead && old.host === hostname() && Date.now()<deadline) {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,25);
+          continue;
+        }
+        check(dead && !reclaimed, '有其他状态事务正在运行，请稍后重试。跨主机遗留锁须先确认原进程已停止');
+        reclaimed = true;
         // Only one contender can claim a given abandoned lock.
         const claim = safePath('stale-' + old.token);
         fs.linkSync(file,claim);
@@ -55,9 +68,13 @@ export function locked(fn) {
   } finally { fs.unlinkSync(candidate); }
 }
 
-export function create() {
-  const id = 'KN-' + now().slice(0,10).replaceAll('-','') + '-' + randomUUID().slice(0,8);
-  const t = {id,schema,owner:session,state:'idle',round:0,plan:0,code:0,revision:0,
+export function create(requirement, suggestion) {
+  const {name,title} = taskLabel(requirement,suggestion);
+  // 在同一事务中分配编号并独占创建目录，已归档或未写完的目录也保留。
+  fs.mkdirSync(tasks(),{recursive:true,mode:0o700});
+  const id = nextId(name,fs.readdirSync(tasks()));
+  fs.mkdirSync(safePath('tasks',id),{mode:0o700});
+  const t = {id,title,schema,owner:session,state:'idle',round:0,plan:0,code:0,revision:0,
     issues:[],reviews:[],history:[],artifacts:[],requirements:[],decisions:[],web:false};
   const snap = snapshot(dirOf(t));
   write(safePath(dirOf(t),'baseline','index.json'),snap);
@@ -104,13 +121,13 @@ export function view(t,inspection) {
   return t;
 }
 export function result(t,extra={}) {
-  const items = all();
-  const last = items.filter(x=>x.lastSession === session).sort((a,b)=>b.updated.localeCompare(a.updated))[0];
+  const items = t ? [] : all().sort((a,b)=>b.updated.localeCompare(a.updated));
+  const last = items.find(x=>x.lastSession === session);
   const inspection = t ? inspect(t) : null;
   const active = view(t,inspection);
   const next = menu(active, !t && last?.paused);
   return {
-    task:t?.id ?? null, state:active?.state ?? 'idle', round:t?.round, plan:t?.plan, code:t?.code,
+    task:t?.id ?? null, title:t?.title, state:active?.state ?? 'idle', round:t?.round, plan:t?.plan, code:t?.code,
     revision:t?.revision, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
     issues:t?.issues.filter(i=>i.status !== 'closed'),
     lastReview:t?.reviews.at(-1), latestPlan:t?.artifacts.findLast(a=>a.action === 'plan')?.path,

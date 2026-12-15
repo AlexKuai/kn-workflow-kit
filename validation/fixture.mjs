@@ -35,9 +35,9 @@ function sandbox(ctx){
     env.PATH=at('missing-git');
     return {cwd,windowsHide:true,encoding:'utf8',env};
   }
-  function raceResume(id,task) {
+  function concurrent(id,...args) {
     return new Promise((resolve,reject)=>{
-      execFile(process.execPath,[cli,'resume',task],options(id),(error,stdout)=>{
+      execFile(process.execPath,[cli,...args],options(id),(error,stdout)=>{
         if(error && error.code!==1) return reject(error);
         try {resolve({id,status:error?.code ?? 0,reply:JSON.parse(stdout)});}
         catch(e){reject(e);}
@@ -71,7 +71,7 @@ function sandbox(ctx){
   }
   function doPlan(){ok('plan','首次需求');return finish();}
   function doCode(){ok('code');return finish();}
-  return {at,ok,fail,install,finish,doPlan,doCode,raceResume,write:(p,s)=>fs.writeFileSync(at(p),s),
+  return {at,ok,fail,install,finish,doPlan,doCode,concurrent,write:(p,s)=>fs.writeFileSync(at(p),s),
     bind:s=>session=s,accept:s=>accept=s,dir:()=>dir};
 }
 export {issue,main,report,sandbox};
