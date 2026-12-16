@@ -116,14 +116,13 @@ test('暂停、恢复、意外中止、覆盖升级和并发接管',ctx=>{
   ok('pause');ok('resume',another);
 });
 test('网页验证缺口、模型冲突、复审及新需求',ctx=>{
-  const {ok,fail,doPlan,doCode,finish,write}=sandbox(ctx);
-  write('index.html','<h1>网页</h1>');
-  doPlan();doCode();ok('review-code');
+  const {ok,fail,doPlan,finish,write}=sandbox(ctx);
+  doPlan();ok('code');write('index.html','<h1>网页</h1>');finish();ok('review-code');
   finish(report(),{runtime:{main,reviewer:{...main,effort:'low'}}},true);
-  assert.equal(finish(report()).state,'code-incomplete');
+  assert.equal(finish(report([],{entry:'playwright'})).state,'code-incomplete');
   fail('done');
   ok('review-code','补充关注移动端');
-  assert.equal(finish(report([issue()],{browser:{tool:'playwright',ran:true,evidence:'test fixture'}})).state,'code-advice');
+  assert.equal(finish(report([issue()],{entry:'playwright',browser:{tool:'playwright',ran:true,evidence:'test fixture'}})).state,'code-advice');
   ok('plan','新功能');assert.equal(finish().round,2);
 });
 test('规划或评审期间发生写入时隔离旧结论，恢复后可重新检查',ctx=>{
@@ -218,12 +217,12 @@ test('两个会话同时恢复同一任务，只有一个会话能继续，失�
 });
 
 test('评审身份、模型、思考强度和浏览器证据均需满足约束',ctx=>{
-  const {ok,fail,write,doPlan,doCode,finish}=sandbox(ctx);
+  const {ok,fail,write,doPlan,finish}=sandbox(ctx);
   write('index.html','<h1>网页</h1>');
   doPlan();
   const first=report();
   ok('review-plan');finish(first);
-  doCode();const {operation}=ok('review-code');
+  ok('code');write('index.html','<h1>更新后</h1>');finish();const {operation}=ok('review-code');
   finish(first,{},true);
   finish(report([],{independent:false}),{},true);
   for(const override of [{model:'different'},{effort:'low'},{source:''}]) {
@@ -232,10 +231,10 @@ test('评审身份、模型、思考强度和浏览器证据均需满足约束',
   assert.equal(ok('status').operation.id,operation.id);
   const browser={tool:'playwright',ran:true,evidence:'fixture'};
   for(const missing of [{evidence:'  '},{ran:false},{tool:'other'}]) {
-    assert.equal(finish(report([],{browser:{...browser,...missing}})).state,'code-incomplete');
+    assert.equal(finish(report([],{entry:'playwright',browser:{...browser,...missing}})).state,'code-incomplete');
     fail('done');
     ok('review-code');
   }
-  assert.equal(finish(report([],{browser})).state,'code-pass');
+  assert.equal(finish(report([],{entry:'playwright',browser})).state,'code-pass');
   ok('done');
 });

@@ -62,6 +62,7 @@ export function review(t,phase,data,agents) {
     if (item.phase !== phase) item.origin = item.phase;
     Object.assign(item, { phase, level:f.level, location:f.location, evidence:f.evidence,
       impact:f.impact, fix:f.fix, roles:f.roles, status:'open' });
+    if(f.browser)item.browser=true;
     f.id = item.id;
   }
   for (const item of previous) {
@@ -74,7 +75,8 @@ export function review(t,phase,data,agents) {
   const outcome = open.some(i => i.level !== 'P3') ? 'blocked' :
     gaps.length ? 'incomplete' : open.length ? 'advice' : 'pass';
   t.state = phase + '-' + outcome;
-  t.reviews.push({agents, outcome, phase, gaps, round:t.round, plan:t.plan, code:t.code});
+  t.reviews.push({agents, outcome, phase, gaps, round:t.round, plan:t.plan, code:t.code,
+    ...(r.browserImpact?{browserImpact:r.browserImpact,targets:r.targets}:{})});
 }
 
 export function revise(t, phase, data) {
