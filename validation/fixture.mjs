@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 
 const source=fileURLToPath(new URL('../.agents',import.meta.url));
-const issue=(level='P3')=>({level,location:'a.js:1',evidence:'actual',impact:'effect',fix:'suggested change'});
+const issue=(level='P3')=>({level,refs:['R1'],trigger:'可达输入',beforeCode:'存在互斥要求，需先确定语义',location:'a.js:1',evidence:'actual',impact:'effect',fix:'suggested change'});
 const main={model:'test',effort:'high',source:'fixture'};
 function report(findings=[],other={}) {
   return {agent:randomUUID(),independent:true,coverage:'task',complete:true,findings,...other};
@@ -93,7 +93,8 @@ function sandbox(ctx){
     }
     const coverage=Object.fromEntries(Object.keys(op.panel.scope).map(k=>[k,'checked']));
     error=send('final',{members:first.map((row,i)=>({...row,complete:review.complete,gap:review.gap,coverage,
-      findings:i?[]:findings,resolved:i?{}:review.resolved,runs:row.role==='CR5'?runs:undefined}))});
+      findings:i?[]:findings,resolved:i?{}:review.resolved,runs:row.role==='CR5'?runs:undefined,
+      checks:['CR4','CR5'].includes(row.role)?review.checks:undefined}))});
     return error||send('reconcile',{});
   }
   function finish(review,extra={},bad=false){

@@ -103,8 +103,8 @@ export function inspect(t) {
   const baseline = read(safePath(dir,'baseline/index.json'));
   const head = read(safePath(dir,t.headFile));
   const plan = t.artifacts.findLast(a => a.action === 'plan');
-  const planChanged = plan && (!fs.existsSync(safePath(dir,plan.path)) ||
-    hash(fs.readFileSync(safePath(dir,plan.path))) !== plan.hash);
+  const planChanged = plan && [plan,plan.matrix].filter(Boolean).some(a=>
+    !fs.existsSync(safePath(dir,a.path)) || hash(fs.readFileSync(safePath(dir,a.path))) !== a.hash);
   return {current,planChanged:!!planChanged,drift:current.digest !== t.head,
     external:changes(head,current),changes:changes(baseline,current)};
 }
@@ -130,6 +130,7 @@ export function result(t,extra={}) {
     task:t?.id ?? null, title:t?.title, state:active?.state ?? 'idle', round:t?.round, plan:t?.plan, code:t?.code,
     revision:t?.revision, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
     issues:t?.issues.filter(i=>i.status !== 'closed'),
+    verificationItems:t?.verificationItems,testMatrix:t?.artifacts.findLast(a=>a.action==='plan')?.matrix?.path,
     lastReview:t?.reviews.at(-1), latestPlan:t?.artifacts.findLast(a=>a.action === 'plan')?.path,
     web:t ? t.web || inspection.current.web : undefined,
     ...(inspection && {changes:inspection.changes,planChanged:inspection.planChanged,

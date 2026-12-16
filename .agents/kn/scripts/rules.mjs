@@ -62,6 +62,8 @@ export function review(t,phase,data,agents) {
     if (item.phase !== phase) item.origin = item.phase;
     Object.assign(item, { phase, level:f.level, location:f.location, evidence:f.evidence,
       impact:f.impact, fix:f.fix, roles:f.roles, status:'open' });
+    if(r.planning)Object.assign(item,{key:f.rootKey,refs:f.refs,trigger:f.trigger,beforeCode:f.beforeCode,
+      related:f.related,relation:f.relation,reason:f.reason});
     if(f.browser)item.browser=true;
     f.id = item.id;
   }

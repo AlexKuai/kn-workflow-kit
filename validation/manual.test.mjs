@@ -94,6 +94,7 @@ const cases={
   quick:['planned','plan-pass','coded','code-pass','done'],
   invalid:['!','!','planned','!','!','planned'],
   skip:['planned','coded','planned','coded','code-pass','done'],
+  handoff:['planned','plan-pass','coded','code-incomplete','!','code-pass','done'],
   replan:['planned','plan-blocked','planned','plan-pass','plan-pass','coded'],
   switch:['planned','paused','planned','coded','code-pass','done','planned','planned'],
   fix:['planned','coded','code-blocked','coded','code-pass','done'],
@@ -111,6 +112,8 @@ function reviewInput(name,outcome,index) {
   if(name==='carry'&&index===7)data.resolved={F2:'旧入口已移除'};
   if(name==='web'&&index===7||name==='fix'&&index===4||name==='replan'&&index===3)data.resolved={F1:'复核通过'};
   const findings=outcome.endsWith('blocked')?[issue('P1')]:outcome.endsWith('advice')?[issue()]:[];
+  if(name==='handoff' && index===1)findings.push({...issue(),trigger:'断线后按名称查询',verification:{target:'cli',expected:'仍能找到本地记录'}});
+  if(name==='handoff' && index===5)data.checks={V1:{result:'pass',evidence:'离线时返回本地记录',run:'run.txt'}};
   if(name==='advice'&&index===4)findings[0].id=old;
   return report(findings,data);
 }
@@ -147,13 +150,14 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
       result=finish(undefined,{handled:{F1:'已按案例修订'}});
     } else if(command.startsWith('review-')){
       result=finish(reviewInput(name,outcome,i));
+      if(name==='handoff')assert.equal(result.verificationItems[0].status,i===5?'verified':'pending');
     } else if(command==='code' && outcome==='interrupted'){
       result=ok('checkpoint',result.operation.id,'中断前的进度');
     } else if(command==='code' || result.continueAction==='code'){
       if(command==='resume')assert.equal(result.operation.notes[0].note,'中断前的进度');
       if(name==='web')write('index.html','<title>任务列表 '+(++code)+'</title>');
       else write('example.js','// 模拟实现 '+(++code));
-      result=finish(undefined,{handled:{F1:'已修复'}});
+      result=finish(undefined,{handled:{F1:'已修复'},...(name==='handoff'?{verification:{V1:'离线用例已执行'}}:{})});
     } else if(command==='resume'){
       task=paused;paused=null;round=plan=1;code=0;
     }
