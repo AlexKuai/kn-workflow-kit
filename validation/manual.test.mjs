@@ -169,3 +169,14 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
     state=outcome;
   }
 });
+
+test('手册记录固定角色和按需仲裁，分工与任务类型匹配',()=>{
+  const expected=[
+    ['PR1','规划需求符合性'],['PR2','技术可行性'],['PR3','风险与反例'],['PR4','验收与可测试性'],
+    ['CR1','代码需求符合性'],['CR2','正确性与反例'],['CR3','工程质量'],['CR4','测试有效性'],
+    ['CR5','实际效果'],['AR','争议复核']
+  ];
+  assert.deepEqual(rows('评审角色').map(r=>r.slice(0,2)),expected);
+  assert.match(rows('评审角色')[8][2],/Playwright/);
+  assert.match(rows('评审角色')[9][2],/额外创建 1 位/);
+});

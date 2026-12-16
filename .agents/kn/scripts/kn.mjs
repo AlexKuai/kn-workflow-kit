@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { startPanel, panelStep, aggregate } from './panel.mjs';
 import { randomUUID } from 'node:crypto';
 import { authorize, check, hasText, inCode, review, revise } from './rules.mjs';
 import { hash, safePath, dirOf, read, snapshot, write } from './workspace.mjs';
@@ -47,6 +48,10 @@ function resume(t) {
     // Rotate both the operation ID and writable paths on takeover.
     openOperation(target,was.action,was.input,{digest:was.base,web:was.web});
     Object.assign(target.op,{previous:was.id,notes:was.notes,resumed:now()});
+    if(was.action.startsWith('review-')){
+      if(was.panel)target.op.panel=was.panel;
+      else startPanel(target,inspect(target).changes);
+    }
     for (const field of ['draft','payload']) {
       const old = safePath(dirOf(target),was[field]);
       if (fs.existsSync(old)) write(safePath(dirOf(target),target.op[field]), fs.readFileSync(old));
@@ -69,6 +74,7 @@ function start(t,action,text) {
     setHead(t,snap);
   }
   openOperation(t,action,text,snap);
+  if(action.startsWith('review-'))startPanel(t,env.changes);
   save(t,'begin',{action,input:text,id:t.op.id});
   return result(t,{started:true});
 }
@@ -98,12 +104,34 @@ function unavailable(t) {
   const reason = args.slice(1).join(' ').trim();
   check(op.action.startsWith('review-') && reason, '仅用于记录独立评审无法进行的原因');
   const phase = op.action.slice(7);
-  const blocked = t.issues.some(i=>i.level!=='P3' && i.status==='open' && i.phase===phase);
-  t.state = phase + (blocked ? '-blocked' : '-incomplete');
-  t.reviews.push({phase,outcome:'incomplete',gaps:[reason],round:t.round,plan:t.plan,code:t.code});
+  const env=inspect(t);
+  check(!env.planChanged && env.current.digest===op.base,'评审对象已变化，请先恢复或重启评审');
+  if(!op.panel)startPanel(t,env.changes);
+  const data={runtime:{main:op.panel.main??{model:null,effort:null,source:'不可用'}}};
+  const agents=aggregate(t,data,op.web,reason);
+  review(t,phase,data,agents);
+  const file='reviews/'+t.reviews.length+'-'+phase+'.md';
+  const body='# 评审未完成\n\n'+reason+'\n'+reviewSummary(t,data);
+  write(safePath(dirOf(t),file),body);
+  write(safePath(dirOf(t),file+'.json'),data);
+  t.artifacts.push({action:op.action,path:file,hash:hash(body),round:t.round,plan:t.plan,code:t.code});
   delete t.op;
   save(t,'review-unavailable',{reason,old:op});
-  return result(t,{incomplete:reason});
+  return result(t,{incomplete:reason,completed:file,runtime:data.runtime});
+}
+
+function reviewSummary(t,data){
+  const {members,findings}=data.review;
+  const lines=['','## 核对记录',t.state];
+  for(const {role,first,final} of Object.values(members)){
+    lines.push('- '+role+' '+(first?'[初审](../'+first.path+')':'初审未完成')+
+      ' · '+(final?'[复核](../'+final.path+')':'复核未完成'));
+  }
+  for(const f of findings.toSorted((a,b)=>a.level.localeCompare(b.level))){
+    lines.push('- '+f.id+' '+f.level+' '+f.roles.join('、')+' · '+f.location+' · '+f.evidence);
+  }
+  for(const gap of t.reviews.at(-1).gaps)lines.push('- 缺口 '+gap);
+  return lines.join('\n')+'\n';
 }
 
 function finish(t) {
@@ -113,7 +141,7 @@ function finish(t) {
   const file = p=>safePath(dirOf(t),p);
   const data = read(file(op.payload));
   check(hasText(data.runtime?.main?.source),'缺少主会话推理配置信息来源，无法确定时请写未知');
-  const body = fs.readFileSync(file(op.draft),'utf8');
+  let body = fs.readFileSync(file(op.draft),'utf8');
   check(hasText(body),'缺少正文');
   const env = inspect(t);
   const action = op.action;
@@ -139,7 +167,9 @@ function finish(t) {
     name = 'implementations/v'+ (++t.code) + '.md';
   } else {
     const phase = action.slice('review-'.length);
-    review(t,phase,data,web);
+    const agents=aggregate(t,data,web);
+    review(t,phase,data,agents);
+    body+=reviewSummary(t,data);
     name = 'reviews/' + t.reviews.length + '-' + phase + '.md';
   }
   t.web = web;
@@ -177,10 +207,21 @@ function stop(t,action) {
 
 function run() {
   const t = mine();
+  if(cmd==='panel'){
+    const op=currentOp(t);
+    const env=inspect(t);
+    check(!env.planChanged && env.current.digest===op.base,'评审对象已变化，请重新核实后重启');
+    panelStep(t,args[1],read(safePath(dirOf(t),op.payload)));
+    save(t,'panel',{id:op.id,stage:args[1]});
+    return result(t);
+  }
   if (cmd === 'ask' || cmd === 'answer') {
     const op = currentOp(t);
     const extra = cmd === 'ask' ? {delivery:ask(op,args.slice(1),now())} :
       {answer:answer(t,args.slice(1),now())};
+    if(cmd==='answer' && op.panel){
+      op.panel.scope['D'+t.decisions.length]=t.decisions.at(-1);
+    }
     save(t,'checkpoint',{id:op.id,...op.notes.at(-1)});
     return result(t,extra);
   }
@@ -196,6 +237,7 @@ function run() {
       '先确认工作区变化，携带当前 fingerprint 重试');
     setHead(t,snap);
     openOperation(t,old.action,old.input,snap);
+    if(old.action.startsWith('review-'))startPanel(t,inspect(t).changes);
     t.op.notes = old.notes;
     save(t,'restart',{old,reason});
     return result(t,{started:true});

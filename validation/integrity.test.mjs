@@ -55,6 +55,7 @@ test('运行配置、MIT 许可证和第三方移植来源齐全',()=>{
     assert.match(ref.commit,/^[a-f0-9]{40}$/);
     assert.ok(ref.files.length && ref.files.every(p=>typeof p==='string' && p.length));
     assert.ok(ref.adaptedInto.length);
+    assert.ok(read(path.join(kn,ref.reuseNotes)).includes(name+'.txt'));
     for (const target of ref.adaptedInto) assert.ok(fs.statSync(path.join(kn,target)).isFile(),target);
   }
 });

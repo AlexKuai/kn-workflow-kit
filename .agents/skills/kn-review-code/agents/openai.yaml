@@ -1,6 +1,6 @@
 interface:
   display_name: "KN · 评审代码"
-  short_description: "用独立子 Agent 复核任务累计代码变更，网页应用再用 Playwright 验证。"
+  short_description: "用五位全新独立子 Agent 复核任务累计代码变更，网页应用再用 Playwright 验证。"
   default_prompt: "$kn-review-code"
 policy:
   allow_implicit_invocation: false

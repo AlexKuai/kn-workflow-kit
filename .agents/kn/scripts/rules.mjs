@@ -41,25 +41,9 @@ export function authorize(t, action, input) {
   if (['done', 'status'].includes(action)) check(!input, '该命令不接受参数');
 }
 
-export function review(t, phase, data, web) {
-  const r = data.review;
-  check(r && hasText(r.agent) && r.independent === true && hasText(r.coverage), '缺少独立评审标识或覆盖范围');
-  check(!t.reviews.some(x => x.agent === r.agent), '每次新评审必须新建独立子 Agent');
-  check(typeof r.complete === 'boolean' && Array.isArray(r.findings), '评审缺少 complete 或 findings');
-  const a = data.runtime?.main, b = data.runtime?.reviewer;
-  check(a && hasText(b?.source), '请分别提供主会话与评审者的运行信息及来源');
-  for (const key of ['model', 'effort']) {
-    if (a[key] && b[key] && a[key] !== b[key]) throw new Error('主子 Agent 配置不一致，不能采纳本次评审');
-  }
-  const gaps = [];
-  if (!r.complete) {
-    check(hasText(r.gap), '请说明未完成原因');
-    gaps.push(r.gap);
-  }
-  if (phase === 'code' && web && !(r.browser?.tool === 'playwright' &&
-      r.browser.ran === true && hasText(r.browser.evidence))) {
-    gaps.push('缺少 Playwright 实测证据');
-  }
+export function review(t,phase,data,agents) {
+  const r=data.review;
+  const gaps=[...r.gaps];
   // If plan re-review was skipped, the final reviewer must verify its blockers too.
   const relevant = i => i.status !== 'closed' &&
     (i.phase === phase || (phase === 'code' && i.level !== 'P3'));
@@ -77,7 +61,7 @@ export function review(t, phase, data, web) {
     seen.add(item.id);
     if (item.phase !== phase) item.origin = item.phase;
     Object.assign(item, { phase, level:f.level, location:f.location, evidence:f.evidence,
-      impact:f.impact, fix:f.fix, status:'open' });
+      impact:f.impact, fix:f.fix, roles:f.roles, status:'open' });
     f.id = item.id;
   }
   for (const item of previous) {
@@ -90,7 +74,7 @@ export function review(t, phase, data, web) {
   const outcome = open.some(i => i.level !== 'P3') ? 'blocked' :
     gaps.length ? 'incomplete' : open.length ? 'advice' : 'pass';
   t.state = phase + '-' + outcome;
-  t.reviews.push({agent:r.agent, outcome, phase, gaps, round:t.round, plan:t.plan, code:t.code});
+  t.reviews.push({agents, outcome, phase, gaps, round:t.round, plan:t.plan, code:t.code});
 }
 
 export function revise(t, phase, data) {

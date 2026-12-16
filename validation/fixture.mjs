@@ -66,8 +66,42 @@ function sandbox(ctx){
     const r=call(...a);
     assert.ok(r.error,JSON.stringify(r));return r;
   }
+  function preparePanel(review,extra){
+    const roles=op.action==='review-plan'?['PR1','PR2','PR3','PR4']:['CR1','CR2','CR3','CR4','CR5'];
+    const ids=roles.map((role,i)=>({role,agent:i===0?review.agent:randomUUID()}));
+    const entry=op.web?'playwright':'cli';
+    function send(stage,input){
+      fs.writeFileSync(path.join(dir,op.payload),JSON.stringify(input));
+      const r=call('panel',op.id,stage);
+      if(!r.error)op=r.operation;
+      return r.error?r:null;
+    }
+    let error=send('register',{main,targets:[entry],members:ids.map(id=>({...id,
+      independent:review.independent,runtime:extra.runtime?.reviewer??main}))});
+    if(error)return error;
+    const findings=review.findings.map((f,i)=>({...f,key:'root'+i}));
+    const first=ids.map((id,i)=>({...id,summary:'独立检查',findings:i?[]:findings.map(({id,...f})=>f)}));
+    error=send('first',{members:first});
+    if(error)return error;
+    const runs=[];
+    if(entry==='cli'||(review.browser?.tool==='playwright' && review.browser.ran===true && review.browser.evidence?.trim())){
+      fs.writeFileSync(path.join(dir,op.panel.folder,'run.txt'),review.browser?.evidence||'test');
+      runs.push({kind:entry,entry:'fixture',expected:'result',actual:'result',evidence:'run.txt'});
+    }
+    const coverage=Object.fromEntries(Object.keys(op.panel.scope).map(k=>[k,'checked']));
+    error=send('final',{members:first.map((row,i)=>({...row,complete:review.complete,gap:review.gap,coverage,
+      findings:i?[]:findings,resolved:i?{}:review.resolved,runs:row.role==='CR5'?runs:undefined}))});
+    return error||send('reconcile',{});
+  }
   function finish(review,extra={},bad=false){
-    const data={runtime:{main,reviewer:main},tests:'test',review,...extra};
+    if(review && op.action.startsWith('review-')){
+      const error=preparePanel(review,extra);
+      if(error){
+        assert.ok(bad,JSON.stringify(error));
+        return error;
+      }
+    }
+    const data={runtime:{main},tests:'test',...extra};
     fs.writeFileSync(path.join(dir,op.draft),'# complete');
     fs.writeFileSync(path.join(dir,op.payload),JSON.stringify(data));
     return (bad?fail:ok)('finish',op.id);
