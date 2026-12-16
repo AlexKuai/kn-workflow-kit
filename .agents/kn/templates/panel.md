@@ -26,9 +26,21 @@ CR5 的 first 成员对象另须包含独立判断，例如 `"browserImpact":{"d
 {"members":[{"role":"CR5","agent":"实际子线程ID","summary":"复核结论和运行条件","complete":true,"coverage":{"R1":"需求与实测对照","P1":"核对规划第一行","C1":"文件和实际调用路径"},"findings":[],"resolved":{"F1":"原复现步骤、现有行为和证据"},"runs":[{"kind":"cli","entry":"node a.js 2","expected":"4","actual":"4，退出 0","evidence":"cli.txt"}]}]}
 ```
 
-- 每人都交 summary、complete、coverage、findings，缺口写 complete=false 和 gap。按 panel.scope 的 R（已登记需求）、D（确认决定）、P（非空规划行）、C（累计变更文件）逐个映射可定位的依据或不适用原因。全组合计覆盖所有编号，每人至少一项。没有检查的项不能填已验证，保留缺口。
+- 每人都交 summary、complete、coverage、findings，缺口写 complete=false 和 gap。按 panel.scope 的 R（已登记需求）、D（确认决定）、P（非空规划行）、M（测试矩阵行）、C（累计变更文件）逐个映射可定位的依据或不适用原因。全组合计覆盖所有编号，每人至少一项。聚焦复审中仅 panel.planning.carry 的未变 P 项可以沿用上次证据，受影响的关联路径必须重查。没有检查的项不能填已验证，保留缺口。
 - 初审发现保留原 key 和完整字段。旧项仍存在加 id，如 F1。消失或降为建议必须用 withdrawn 按初审 key 写反证。已解决旧项用 resolved 按 F 编号逐个写验证依据。
 - CR5 复核时若发现新增网页影响或仍有疑问，在 final 成员中补交 browserImpact。已要求的 playwright 不可撤销。按最新 panel.targets 为每种适用入口提交 runs，网页用 kind=playwright。每条写实际入口、预期、结果和证据文件名。由评审者或主会话按原始输出将证据保存到任务目录下 panel.folder 中，文件名仅用英数字、下划线、连字符加 txt、log、md、json、png 或 jpg 扩展名。文件不得为空。运行不了时提供缺口和已完成的 runs。其他角色无需 runs。
+
+## 规划终稿与代码验证项
+
+规划初审不写 id、related、relation。终稿 findings 保留通用字段，另按[规划收敛规则](../reviewers/convergence.md)补充阻塞依据或移交字段。历史关联仅用于复核。原阻塞改为移交时仍要写原 id 及降级依据，按 conflicts 仲裁。登记时可用顶层 fullReview=true 要求全审。
+
+代码复核时 CR4 与 CR5 各自在 final 成员对象加 checks，对 panel.verificationItems 逐个独立报告。CR4 运行测试并说明断言能否识别错误，CR5 对目标入口实测，pass 的 run 引用本人本轮 runs 中对应 kind 的证据文件名，不能只跑同类入口的其他场景。
+
+```json
+{"checks":{"V1":{"result":"pass","evidence":"实测输入和结果，或测试命令和断言","run":"offline.txt"}}}
+```
+
+CR4 无需 run。失败写 result=fail、evidence 和 key，必须对应本人阻塞发现。无法验证写 result=gap 和具体原因。需求确实取消场景时，两位独立写 result=retired、evidence 和同一 ref，引用移交之后新增的需求 R 或决定 D。未达成一致按缺口处理。旧网页问题、用户明确指定入口及其他必测项不因移交项取消而免测。
 
 ## reconcile 与仲裁
 

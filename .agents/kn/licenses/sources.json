@@ -11,12 +11,17 @@
       "skills/ce-code-review/references/persona-catalog.md",
       "skills/ce-code-review/references/finish-merge.md",
       "skills/ce-code-review/references/subagent-template.md",
-      "skills/ce-code-review/scripts/findings-mechanics.py"
+      "skills/ce-code-review/scripts/findings-mechanics.py",
+      "skills/ce-doc-review/references/later-round-synthesis.md",
+      "skills/ce-doc-review/references/decision-primer.md",
+      "skills/ce-doc-review/references/synthesis-and-presentation.md"
     ],
     "adaptedInto": [
       "workflows/plan.md",
       "workflows/review.md",
-      "scripts/panel.mjs"
+      "scripts/panel.mjs",
+      "reviewers/convergence.md",
+      "scripts/convergence.mjs"
     ],
     "reuseNotes": "licenses/复用对照.md"
   },
@@ -27,12 +32,15 @@
       "skills/requesting-code-review/SKILL.md",
       "skills/subagent-driven-development/task-reviewer-prompt.md",
       "skills/subagent-driven-development/re-review-prompt.md",
-      "skills/subagent-driven-development/scripts/review-package"
+      "skills/subagent-driven-development/scripts/review-package",
+      "skills/subagent-driven-development/references/fix-loop.md"
     ],
     "adaptedInto": [
       "reviewers/independent.md",
       "workflows/code.md",
-      "reviewers/code.md"
+      "reviewers/code.md",
+      "reviewers/convergence.md",
+      "scripts/verification.mjs"
     ],
     "reuseNotes": "licenses/复用对照.md"
   },
@@ -42,11 +50,14 @@
     "files": [
       "gsd-core/workflows/pause-work.md",
       "gsd-core/workflows/resume-project.md",
-      "agents/gsd-plan-checker.md"
+      "agents/gsd-plan-checker.md",
+      "gsd-core/workflows/plan-phase.md"
     ],
     "adaptedInto": [
       "workflows/recovery.md",
-      "reviewers/plan.md"
+      "reviewers/plan.md",
+      "reviewers/convergence.md",
+      "scripts/convergence.mjs"
     ],
     "reuseNotes": "licenses/复用对照.md"
   },
@@ -58,12 +69,16 @@
       "qa-only/SKILL.md",
       "review/checklist.md",
       "bin/gstack-skill-contract",
-      "lib/skill-contract.ts"
+      "lib/skill-contract.ts",
+      "review/references/blocker-gate.md",
+      "plan-eng-review/sections/review-sections.md"
     ],
     "adaptedInto": [
       "reviewers/code.md",
       "reviewers/browser.md",
-      "scripts/panel.mjs"
+      "scripts/panel.mjs",
+      "reviewers/convergence.md",
+      "scripts/convergence.mjs"
     ],
     "reuseNotes": "licenses/复用对照.md"
   }

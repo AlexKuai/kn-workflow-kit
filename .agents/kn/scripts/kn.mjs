@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import {recordConvergence} from './convergence.mjs';
+import {implementation,checkArchive} from './verification.mjs';
 import { startPanel, panelStep, aggregate } from './panel.mjs';
 import { randomUUID } from 'node:crypto';
 import { authorize, check, hasText, inCode, review, revise } from './rules.mjs';
@@ -111,7 +113,8 @@ function unavailable(t) {
   const agents=aggregate(t,data,reason);
   review(t,phase,data,agents);
   const file='reviews/'+t.reviews.length+'-'+phase+'.md';
-  const body='# 评审未完成\n\n'+reason+'\n'+reviewSummary(t,data);
+  let body='# 评审未完成\n\n'+reason+'\n'+reviewSummary(t,data);
+  if(data.review.planning)body=recordConvergence(t,data,body);
   write(safePath(dirOf(t),file),body);
   write(safePath(dirOf(t),file+'.json'),data);
   t.artifacts.push({action:op.action,path:file,hash:hash(body),round:t.round,plan:t.plan,code:t.code});
@@ -143,8 +146,16 @@ function reviewSummary(t,data){
     for(const proof of members.CR5?.proofs??[]){
       lines.push('- [实测证据 '+proof.path.split('/').at(-1)+'](../'+proof.path+')');
     }
-    lines.push('','## 发现与缺口');
   }
+  if(data.review.verificationItems?.length){
+    lines.push('','## 移交验证结果');
+    for(const v of data.review.verificationItems){
+      const label={verified:'已验证',pending:'待验证',retired:'不再适用'}[v.status];
+      lines.push('- '+v.id+' '+label+' · '+v.target+' · '+v.expected);
+      for(const role of v.roles)lines.push('  - '+role+' '+(v.proof?.[role]?.evidence??'缺少依据'));
+    }
+  }
+  if(impact)lines.push('','## 发现与缺口');
   for(const f of findings.toSorted((a,b)=>a.level.localeCompare(b.level))){
     lines.push('- '+f.id+' '+f.level+' '+f.roles.join('、')+' · '+f.location+' · '+f.evidence);
   }
@@ -170,8 +181,13 @@ function finish(t) {
     t.decisions.push(...data.decisions);
   }
   const web = t.web || env.current.web || op.web || data.web === true;
-  let name;
+  let name,matrix;
   if (action === 'plan') {
+    check(data.scopeChanged===undefined || typeof data.scopeChanged==='boolean','scopeChanged 必须是布尔值');
+    if(data.testMatrix!==undefined){
+      check(hasText(data.testMatrix),'testMatrix 必须是非空 Markdown');
+      matrix={path:'plans/v'+(t.plan+1)+'.tests.md',hash:hash(data.testMatrix)};
+    }
     if (!t.round || inCode(t)) t.round++;
     if (op.input) t.requirements.push('## R' + t.round + ' / v' + (t.plan+1) + '\n\n' + op.input);
     if (['coded','code-incomplete'].includes(t.state)) t.history.push({at:now(),event:'code-review-not-passed',round:t.round-1});
@@ -181,6 +197,7 @@ function finish(t) {
   } else if (action === 'code') {
     check(hasText(data.tests),'缺少测试结果或未能运行的具体原因');
     if (t.state === 'planned') t.history.push({at:now(),event:'skip-plan-review',plan:t.plan});
+    implementation(t,data);
     revise(t,'code',data);
     name = 'implementations/v'+ (++t.code) + '.md';
   } else {
@@ -188,12 +205,18 @@ function finish(t) {
     const agents=aggregate(t,data);
     review(t,phase,data,agents);
     body+=reviewSummary(t,data);
+    if(data.review.planning)body=recordConvergence(t,data,body);
     name = 'reviews/' + t.reviews.length + '-' + phase + '.md';
   }
   t.web = web;
+  if(matrix)write(file(matrix.path),data.testMatrix);
   write(file(name),body);
   write(file(name+'.json'),data);
-  t.artifacts.push({action,path:name,hash:hash(body),round:t.round,plan:t.plan,code:t.code});
+  if(data.review?.planning && action==='review-plan'){
+    Object.assign(t.reviews.at(-1),{report:name,coverageHash:hash(fs.readFileSync(file(name+'.json')))});
+  }
+  t.artifacts.push({action,path:name,hash:hash(body),round:t.round,plan:t.plan,code:t.code,matrix,
+    ...(action==='plan' && data.scopeChanged===true?{scopeChanged:true}:{})});
   setHead(t,env.current);
   delete t.op;
   save(t,'finish',{action,id:op.id,path:name,runtime:data.runtime});
@@ -202,6 +225,7 @@ function finish(t) {
 
 function stop(t,action) {
   if (action === 'done') {
+    checkArchive(t);
     const info = inspect(t);
     check(!info.drift && !info.planChanged && !t.issues.some(i=>i.level !== 'P3' && i.status !== 'closed'),
       '工作区已变化或仍有阻塞问题，请重新验证');
@@ -209,6 +233,7 @@ function stop(t,action) {
     const summary = ['# '+t.title,'任务 '+t.id+'，共 '+t.round+' 轮',
       '## 交付记录',...t.artifacts.map(a=>'- ['+a.path+']('+a.path+')'),
       '## 保留建议',...suggestions.map(i=>'- '+i.id+' '+i.location+' '+i.fix),
+      ...(t.verificationItems?.length?['## 验证移交',...t.verificationItems.map(v=>'- '+v.id+' '+v.status+' '+v.expected)]:[]),
       '## 累计变更',...info.changes.map(c=>'- '+c.kind+' '+c.path)];
     write(safePath(dirOf(t),'summary.md'),summary.join('\n\n')+'\n');
     t.state = 'done';

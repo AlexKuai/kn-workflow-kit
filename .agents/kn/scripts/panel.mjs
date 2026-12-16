@@ -3,9 +3,11 @@ import {randomUUID} from 'node:crypto';
 import {check,hasText} from './rules.mjs';
 import {dirOf,safePath,hash,write} from './workspace.mjs';
 import {requireAnswered} from './questions.mjs';
+import {planningScope,validatePlanFinding} from './convergence.mjs';
+import {targets,activeItems,addVerification,validateChecks,verifyItems} from './verification.mjs';
 
 const roles={plan:['PR1','PR2','PR3','PR4'],code:['CR1','CR2','CR3','CR4','CR5']};
-const targets=['cli','api','library','playwright','other'];
+
 const object=x=>x && typeof x==='object' && !Array.isArray(x);
 const validKey=k=>hasText(k) && /^[\p{L}\p{N}_.-]{1,100}$/u.test(k) && !(k in Object.prototype);
 const pathOf=(t,name)=>safePath(dirOf(t),name);
@@ -13,9 +15,11 @@ const pathOf=(t,name)=>safePath(dirOf(t),name);
 export function startPanel(t,changes,legacy=false){
   const phase=t.op.action.slice(7);
   const plan=t.artifacts.findLast(a=>a.action==='plan');
-  const lines=fs.readFileSync(pathOf(t,plan.path),'utf8').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const body=fs.readFileSync(pathOf(t,plan.path),'utf8');
+  const lines=body.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const matrix=plan.matrix?fs.readFileSync(pathOf(t,plan.matrix.path),'utf8').split(/\r?\n/).map(s=>s.trim()).filter(Boolean):[];
   const scope={};
-  for(const [tag,list] of Object.entries({R:t.requirements,D:t.decisions,P:lines,
+  for(const [tag,list] of Object.entries({R:t.requirements,D:t.decisions,P:lines,M:matrix,
     C:phase==='code'?changes.map(c=>c.path):[]})){
     list.forEach((text,i)=>scope[tag+(i+1)]=text);
   }
@@ -23,7 +27,9 @@ export function startPanel(t,changes,legacy=false){
     (phase==='code' && i.level!=='P3')));
   const old=pending.map(i=>i.id);
   t.op.panel={roles:roles[phase],members:{},scope,old,folder:'evidence/'+t.op.id};
+  if(phase==='plan')t.op.panel.planning=planningScope(t,body);
   if(phase==='code'){
+    t.op.panel.verificationItems=activeItems(t).map(v=>({...v}));
     const browserIssues=pending.filter(i=>i.browser).map(i=>i.id);
     t.op.panel.browserImpact={old:browserIssues,required:browserIssues.length>0 || (legacy && t.op.web)};
   }
@@ -66,6 +72,8 @@ function register(t,p,input,row,replace){
     '每次新评审必须新建独立子 Agent');
   if(!p.main){
     p.main=input.main;
+    if(p.planning && input.fullReview===true)
+      p.planning={mode:'full',reason:'补充要求或影响范围不确定',history:p.planning.history,carry:{}};
     if(t.op.action==='review-code'){
       check(Array.isArray(input.targets) && input.targets.length &&
         input.targets.every(x=>targets.includes(x)),'声明全部实际入口类型 targets');
@@ -74,6 +82,11 @@ function register(t,p,input,row,replace){
       impact.explicit=p.targets.includes('playwright');
       if(impact.explicit)impact.required=true;
       assess(p,'main',input.browserImpact);
+      for(const v of p.verificationItems??[]){
+        if(v.requirements<t.requirements.length || v.decisions<t.decisions.length)continue;
+        if(!p.targets.includes(v.target))p.targets.push(v.target);
+        if(v.target==='playwright')requireBrowser(p);
+      }
     }
   }
   compatible([p.main,input.main??p.main,...Object.values(p.members).map(x=>x.runtime),runtime]);
@@ -121,7 +134,12 @@ function validateFinal(t,p,member,row){
     if(current && f.level!=='P3' && current.level==='P3')
       check(hasText(row.withdrawn?.[f.key]),'阻塞降级须提供反证');
   }
-  for(const f of row.findings)if(f.id!=null)check(p.old.includes(f.id),'无效旧问题编号');
+  for(const f of row.findings){
+    if(f.id!=null)check(p.old.includes(f.id),'无效旧问题编号');
+    if(p.planning)validatePlanFinding(t,p,f);
+    if(f.verification!=null)check(p.planning && f.level==='P3' && targets.includes(f.verification.target) &&
+      hasText(f.verification.expected) && f.relation!=='regression','移交须为规划 P3 并注明 target 和 expected');
+  }
   check(row.resolved==null || object(row.resolved),'旧项关闭依据须按编号列出');
   for(const [id,proof] of Object.entries(row.resolved??{}))
     check(p.old.includes(id) && hasText(proof) && !row.findings.some(f=>f.id===id),'无效或矛盾的关闭依据');
@@ -172,10 +190,11 @@ export function panelStep(t,stage,input){
     const member=p.members[role];
     check(member && agent===member.agent && !member[stage],'角色身份不符或重复提交');
     validateFindings(row);
-    if(stage==='first')check(!row.findings.some(f=>f.id!=null),'首次检查不交付历史问题');
+    if(stage==='first')check(!row.findings.some(f=>f.id!=null || f.related!=null || f.relation!=null),'首次检查不交付历史问题');
     else{
       check(member.first,'请先提交独立初审');
       validateFinal(t,p,member,row);
+      validateChecks(p,row);
     }
     if(p.browserImpact){
       if(role==='CR5' && (stage==='first' || row.browserImpact!=null))
@@ -213,10 +232,11 @@ function collect(t,p){
   }
   const oldIds=new Map(),canonical=k=>aliases.get(k)??k;
   for(const r of reports)for(const f of r.findings){
-    if(!f.id)continue;
+    const id=f.id??(p.planning && f.relation==='regression'?f.related:null);
+    if(!id)continue;
     const key=canonical(f.key);
-    check(!oldIds.has(key) || oldIds.get(key)===f.id,'不同旧编号不能合并');
-    oldIds.set(key,f.id);
+    check(!oldIds.has(key) || oldIds.get(key)===id,'不同旧编号不能合并');
+    oldIds.set(key,id);
   }
   const root=k=>oldIds.get(canonical(k))??canonical(k);
   const votes=new Map(),conflicts=new Set(),gaps=[];
@@ -247,24 +267,34 @@ function collect(t,p){
     conflicts.add(root(key));
   }
   for(const [key,list] of votes){
-    const kinds=new Set(list.map(v=>!v.f?'resolved':v.f.level==='P3'?'advice':'block'));
+    const kinds=new Set(list.map(({f})=>!f?'resolved':
+      f.verification?'verify':f.level!=='P3'?'block':
+      ['duplicate','rejected'].includes(f.relation)?'duplicate':'advice'));
+    if(list.some(v=>v.f?.relation==='regression'))conflicts.add(key);
+    if(kinds.has('verify') && new Set(list.filter(v=>v.f?.verification)
+      .map(({f})=>JSON.stringify([f.trigger,f.verification.target,f.verification.expected]))).size>1)conflicts.add(key);
     if(kinds.size>1)conflicts.add(key);
     const old=t.issues.find(i=>i.id===key);
-    if(old && old.level!=='P3' && kinds.has('advice'))conflicts.add(key);
+    if(old && old.level!=='P3' && (kinds.has('advice') || kinds.has('verify')))conflicts.add(key);
   }
   for(const key of Object.keys(p.scope)){
-    if(!reports.some(r=>Object.hasOwn(r.coverage,key)))gaps.push('未覆盖 '+key);
+    if(!p.planning?.carry[key] && !reports.some(r=>Object.hasOwn(r.coverage,key)))gaps.push('未覆盖 '+key);
   }
   const cr5=reports.find(r=>r.role==='CR5');
   const tested=new Set(cr5?.runs?.map(run=>run.kind));
   for(const kind of p.targets??[]){
     if(!tested.has(kind))gaps.push('缺少实际入口验证 '+kind);
   }
-  return {votes,gaps,conflicts:[...conflicts],cr5,tested};
+  return {votes,gaps,conflicts:[...conflicts],cr5,tested,reports};
 }
 
 export function aggregate(t,data,unavailable){
   const p=t.op.panel;
+  if(!unavailable && p?.planning?.mode==='focused'){
+    const plan=t.artifacts.findLast(a=>a.action==='plan');
+    const current=planningScope(t,fs.readFileSync(pathOf(t,plan.path),'utf8'));
+    check(current.mode==='focused' && current.baseReport===p.planning.baseReport,'复审依据已变化，请重启评审');
+  }
   if(unavailable){
     p.groups??=[];
     p.disputes??={};
@@ -276,7 +306,7 @@ export function aggregate(t,data,unavailable){
   data.runtime.reviewers=[...members,...(p.replaced??[])].map(({role,agent,runtime})=>({
     ...runtime,role,agent,replaced:p.members[role].agent!==agent
   }));
-  const {votes,gaps,conflicts,cr5,tested}=collect(t,p);
+  const {votes,gaps,conflicts,cr5,tested,reports}=collect(t,p);
   let verdicts={};
   if(unavailable)gaps.push(unavailable);
   if(conflicts.length && !unavailable){
@@ -286,7 +316,7 @@ export function aggregate(t,data,unavailable){
     if(!ar.complete)gaps.push('AR '+ar.gap);
     else verdicts=ar.verdicts;
   }
-  const findings=[],resolved={};
+  const findings=[],resolved={},duplicates=[],transfers=[];
   for(const [key,list] of votes){
     let chosen=list.toSorted((a,b)=>(a.f?.level??'Z').localeCompare(b.f?.level??'Z'))[0];
     if(conflicts.includes(key)){
@@ -304,10 +334,32 @@ export function aggregate(t,data,unavailable){
     if(chosen.f){
       const {level,location,evidence,impact,fix}=chosen.f;
       const browser=list.some(v=>v.f?.browser);
-      findings.push({key,level,location,evidence,impact,fix,...(browser?{browser}:{}),roles:[...new Set(list.map(v=>v.role))],
-        ...(p.old.includes(key)?{id:key}:{})});
+      const {refs,trigger,beforeCode,related,relation,reason,decision}=chosen.f;
+      const f={key,level,location,evidence,impact,fix,...(browser?{browser}:{}),roles:[...new Set(list.map(v=>v.role))],
+        ...(p.planning?{refs,trigger,beforeCode,related,relation,reason,decision,rootKey:chosen.f.key}:{}),
+        ...(p.old.includes(key)?{id:key}:{})};
+      if(p.planning && ['duplicate','rejected'].includes(relation)){
+        duplicates.push(f);
+      }else if(chosen.f.verification){
+        if(unavailable)continue;
+        const item=addVerification(t,{...f,key:chosen.f.key,verification:chosen.f.verification});
+        transfers.push({...item,relation});
+        if(f.id)resolved[f.id]='移交 '+item.id+' · '+evidence;
+      }else{
+        if(p.planning && relation==='regression'){
+          if(unavailable)continue;
+          f.id=related;
+          const prior=t.issues.find(i=>i.id===related);
+          prior.previousProof=prior.proof;
+          delete prior.proof;
+          delete prior.response;
+          prior.status='open';
+        }
+        findings.push(f);
+      }
     }else if(!unavailable && p.old.includes(key))resolved[key]=chosen.proof;
   }
+  if(p.verificationItems)verifyItems(t,p,reports,gaps,unavailable);
   if(p.browserImpact){
     const impact=p.browserImpact;
     if(!impact.CR5)impact.required=true;
@@ -317,6 +369,6 @@ export function aggregate(t,data,unavailable){
       for(const id of impact.old)delete resolved[id];
     }
   }
-  data.review={...p,findings,resolved,gaps};
+  data.review={...p,findings,resolved,gaps,...(p.planning?{duplicates,transfers}:{})};
   return data.runtime.reviewers.map(m=>m.agent);
 }
