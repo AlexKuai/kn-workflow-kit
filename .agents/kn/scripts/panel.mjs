@@ -10,7 +10,7 @@ const object=x=>x && typeof x==='object' && !Array.isArray(x);
 const validKey=k=>hasText(k) && /^[\p{L}\p{N}_.-]{1,100}$/u.test(k) && !(k in Object.prototype);
 const pathOf=(t,name)=>safePath(dirOf(t),name);
 
-export function startPanel(t,changes){
+export function startPanel(t,changes,legacy=false){
   const phase=t.op.action.slice(7);
   const plan=t.artifacts.findLast(a=>a.action==='plan');
   const lines=fs.readFileSync(pathOf(t,plan.path),'utf8').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
@@ -19,9 +19,30 @@ export function startPanel(t,changes){
     C:phase==='code'?changes.map(c=>c.path):[]})){
     list.forEach((text,i)=>scope[tag+(i+1)]=text);
   }
-  const old=t.issues.filter(i=>i.status!=='closed' && (i.phase===phase ||
-    (phase==='code' && i.level!=='P3'))).map(i=>i.id);
+  const pending=t.issues.filter(i=>i.status!=='closed' && (i.phase===phase ||
+    (phase==='code' && i.level!=='P3')));
+  const old=pending.map(i=>i.id);
   t.op.panel={roles:roles[phase],members:{},scope,old,folder:'evidence/'+t.op.id};
+  if(phase==='code'){
+    const browserIssues=pending.filter(i=>i.browser).map(i=>i.id);
+    t.op.panel.browserImpact={old:browserIssues,required:browserIssues.length>0 || (legacy && t.op.web)};
+  }
+}
+
+// 本轮只能增加实测范围。网页项目标记只在恢复旧版操作时保留旧门禁。
+function requireBrowser(p){
+  p.browserImpact.required=true;
+  if(!p.targets.includes('playwright'))p.targets.push('playwright');
+}
+
+function assess(p,source,value){
+  const impact=p.browserImpact;
+  const assessment=value??{decision:'uncertain',reason:'未提供网页影响判断',evidence:'缺少 '+source+' 判断'};
+  check(['required','not_applicable','uncertain'].includes(assessment.decision) &&
+    hasText(assessment.reason) && hasText(assessment.evidence),'网页影响判断须给出 decision、理由和证据');
+  if(source==='CR5' && impact.CR5)(impact.replaced??=[]).push(impact.CR5);
+  impact[source]=assessment;
+  if(impact.required || assessment.decision!=='not_applicable')requireBrowser(p);
 }
 
 function compatible(configs){
@@ -48,7 +69,11 @@ function register(t,p,input,row,replace){
     if(t.op.action==='review-code'){
       check(Array.isArray(input.targets) && input.targets.length &&
         input.targets.every(x=>targets.includes(x)),'声明全部实际入口类型 targets');
-      p.targets=[...new Set([...input.targets,...(t.op.web?['playwright']:[])])];
+      p.targets=[...new Set(input.targets)];
+      const impact=p.browserImpact??={old:[],required:t.op.web};
+      impact.explicit=p.targets.includes('playwright');
+      if(impact.explicit)impact.required=true;
+      assess(p,'main',input.browserImpact);
     }
   }
   compatible([p.main,input.main??p.main,...Object.values(p.members).map(x=>x.runtime),runtime]);
@@ -76,6 +101,7 @@ function validateFindings(row){
   for(const f of row.findings){
     check(validKey(f.key) && !keys.has(f.key) && /^P[0-3]$/.test(f.level) &&
       ['location','evidence','impact','fix'].every(k=>hasText(f[k])),'发现须有唯一根因 key、等级、位置、证据、影响和修复建议');
+    check(f.browser==null || typeof f.browser==='boolean','browser 必须为布尔值');
     keys.add(f.key);
   }
 }
@@ -151,6 +177,14 @@ export function panelStep(t,stage,input){
       check(member.first,'请先提交独立初审');
       validateFinal(t,p,member,row);
     }
+    if(p.browserImpact){
+      if(role==='CR5' && (stage==='first' || row.browserImpact!=null))
+        assess(p,stage==='first'?'CR5':'followup',row.browserImpact);
+      if(row.findings.some(f=>f.browser)){
+        p.browserImpact.finding=true;
+        requireBrowser(p);
+      }
+    }
     member[stage]=record(t,p,row,stage);
   }
 }
@@ -159,9 +193,13 @@ export function panelStep(t,stage,input){
 function collect(t,p){
   const reports=p.roles.filter(role=>p.members[role]?.final).map(role=>{
     const m=p.members[role];
-    load(t,m.first);
+    const first=report(t,m,'first');
     for(const ref of m.proofs??[])load(t,ref);
-    return report(t,m,'final');
+    const final=report(t,m,'final');
+    // 只在汇总副本继承初审标记，不改写评审者的原始报告。
+    const browserKeys=new Set(first.findings.filter(f=>f.browser).map(f=>f.key));
+    for(const f of final.findings)if(browserKeys.has(f.key))f.browser=true;
+    return final;
   });
   const keys=new Set(reports.flatMap(r=>[...r.findings.map(f=>f.key),...Object.keys(r.withdrawn??{})]));
   const aliases=new Map();
@@ -217,14 +255,15 @@ function collect(t,p){
   for(const key of Object.keys(p.scope)){
     if(!reports.some(r=>Object.hasOwn(r.coverage,key)))gaps.push('未覆盖 '+key);
   }
+  const cr5=reports.find(r=>r.role==='CR5');
+  const tested=new Set(cr5?.runs?.map(run=>run.kind));
   for(const kind of p.targets??[]){
-    const runs=reports.find(r=>r.role==='CR5')?.runs??[];
-    if(!runs.some(x=>x.kind===kind))gaps.push('缺少实际入口验证 '+kind);
+    if(!tested.has(kind))gaps.push('缺少实际入口验证 '+kind);
   }
-  return {votes,gaps,conflicts:[...conflicts]};
+  return {votes,gaps,conflicts:[...conflicts],cr5,tested};
 }
 
-export function aggregate(t,data,web,unavailable){
+export function aggregate(t,data,unavailable){
   const p=t.op.panel;
   if(unavailable){
     p.groups??=[];
@@ -237,7 +276,7 @@ export function aggregate(t,data,web,unavailable){
   data.runtime.reviewers=[...members,...(p.replaced??[])].map(({role,agent,runtime})=>({
     ...runtime,role,agent,replaced:p.members[role].agent!==agent
   }));
-  const {votes,gaps,conflicts}=collect(t,p);
+  const {votes,gaps,conflicts,cr5,tested}=collect(t,p);
   let verdicts={};
   if(unavailable)gaps.push(unavailable);
   if(conflicts.length && !unavailable){
@@ -264,11 +303,20 @@ export function aggregate(t,data,web,unavailable){
     }
     if(chosen.f){
       const {level,location,evidence,impact,fix}=chosen.f;
-      findings.push({key,level,location,evidence,impact,fix,roles:[...new Set(list.map(v=>v.role))],
+      const browser=list.some(v=>v.f?.browser);
+      findings.push({key,level,location,evidence,impact,fix,...(browser?{browser}:{}),roles:[...new Set(list.map(v=>v.role))],
         ...(p.old.includes(key)?{id:key}:{})});
     }else if(!unavailable && p.old.includes(key))resolved[key]=chosen.proof;
   }
-  if(web && t.op.action==='review-code' && !p.targets?.includes('playwright'))gaps.push('缺少 Playwright 实测');
+  if(p.browserImpact){
+    const impact=p.browserImpact;
+    if(!impact.CR5)impact.required=true;
+    impact.ran=tested.has('playwright');
+    if(impact.required && !impact.ran && !p.targets?.includes('playwright'))gaps.push('缺少 Playwright 实测');
+    if(!impact.ran || !cr5?.complete){
+      for(const id of impact.old)delete resolved[id];
+    }
+  }
   data.review={...p,findings,resolved,gaps};
   return data.runtime.reviewers.map(m=>m.agent);
 }

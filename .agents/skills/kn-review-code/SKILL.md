@@ -1,6 +1,6 @@
 ---
 name: kn-review-code
-description: "用五位全新独立子 Agent 复核任务累计代码变更，网页应用再用 Playwright 验证。 仅在用户明确调用 $kn-review-code 时使用。"
+description: "用五位全新独立子 Agent 复核任务累计代码变更，涉及网页、影响不明或有明确要求时用 Playwright 验证。 仅在用户明确调用 $kn-review-code 时使用。"
 ---
 
 # KN · 评审代码

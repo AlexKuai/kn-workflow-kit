@@ -50,7 +50,7 @@ function resume(t) {
     Object.assign(target.op,{previous:was.id,notes:was.notes,resumed:now()});
     if(was.action.startsWith('review-')){
       if(was.panel)target.op.panel=was.panel;
-      else startPanel(target,inspect(target).changes);
+      else startPanel(target,inspect(target).changes,true);
     }
     for (const field of ['draft','payload']) {
       const old = safePath(dirOf(target),was[field]);
@@ -106,9 +106,9 @@ function unavailable(t) {
   const phase = op.action.slice(7);
   const env=inspect(t);
   check(!env.planChanged && env.current.digest===op.base,'评审对象已变化，请先恢复或重启评审');
-  if(!op.panel)startPanel(t,env.changes);
+  if(!op.panel)startPanel(t,env.changes,true);
   const data={runtime:{main:op.panel.main??{model:null,effort:null,source:'不可用'}}};
-  const agents=aggregate(t,data,op.web,reason);
+  const agents=aggregate(t,data,reason);
   review(t,phase,data,agents);
   const file='reviews/'+t.reviews.length+'-'+phase+'.md';
   const body='# 评审未完成\n\n'+reason+'\n'+reviewSummary(t,data);
@@ -121,11 +121,29 @@ function unavailable(t) {
 }
 
 function reviewSummary(t,data){
-  const {members,findings}=data.review;
+  const {members,findings,browserImpact:impact,targets}=data.review;
   const lines=['','## 核对记录',t.state];
   for(const {role,first,final} of Object.values(members)){
     lines.push('- '+role+' '+(first?'[初审](../'+first.path+')':'初审未完成')+
       ' · '+(final?'[复核](../'+final.path+')':'复核未完成'));
+  }
+  if(impact){
+    const roles=data.review.roles;
+    const submitted=roles.filter(role=>members[role]?.final).length;
+    lines.push('','## 实际效果验证','- 固定评审者已提交终稿 '+submitted+'/'+roles.length,
+      '- 验证入口 '+(targets?.join('、')||'未登记'),
+      '- '+(impact.required?'需要':'无需')+' Playwright'+(impact.ran?'，已有实测记录':impact.required?'，缺少实测':''));
+    if(impact.explicit)lines.push('- 已登记 Playwright 入口');
+    if(impact.old.length)lines.push('- 网页问题复核 '+impact.old.join('、'));
+    if(impact.finding)lines.push('- 评审发现涉及网页');
+    for(const [label,a] of [['主会话',impact.main],...(impact.replaced??[]).map(v=>['原 CR5 初审',v]),
+      ['CR5 初审',impact.CR5],['CR5 复核',impact.followup]]){
+      if(a)lines.push('- '+label+' '+a.decision+' · '+a.reason+' · '+a.evidence);
+    }
+    for(const proof of members.CR5?.proofs??[]){
+      lines.push('- [实测证据 '+proof.path.split('/').at(-1)+'](../'+proof.path+')');
+    }
+    lines.push('','## 发现与缺口');
   }
   for(const f of findings.toSorted((a,b)=>a.level.localeCompare(b.level))){
     lines.push('- '+f.id+' '+f.level+' '+f.roles.join('、')+' · '+f.location+' · '+f.evidence);
@@ -167,7 +185,7 @@ function finish(t) {
     name = 'implementations/v'+ (++t.code) + '.md';
   } else {
     const phase = action.slice('review-'.length);
-    const agents=aggregate(t,data,web);
+    const agents=aggregate(t,data);
     review(t,phase,data,agents);
     body+=reviewSummary(t,data);
     name = 'reviews/' + t.reviews.length + '-' + phase + '.md';

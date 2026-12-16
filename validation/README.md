@@ -24,6 +24,7 @@
 | `node --test validation/manual.test.mjs` | 核对章节、命令参数、状态、推荐顺序和案例，按实际脚本回放，评审使用预设数据 |
 | `node --test validation/naming.test.mjs` | 本地日期跨天、命名清理、原始需求、并发重名、归档及旧编号共存与恢复 |
 | `node --test validation/session.test.mjs` | 每次命令启动独立进程，模拟宿主标识，核对重开线程、新会话、暂停、归档、中断和标识缺失 |
+| `node --test validation/browser.test.mjs` | 双方判断、缺失依据、间接影响、累计改动与撤销、网页旧项、换人及升级恢复 |
 | `node --test validation/panel.test.mjs` | 固定角色、两阶段提交、独立身份、证据、冲突仲裁、失联恢复、旧报告兼容与问答分发 |
 | `node --test validation/questions.test.mjs` | 模拟宿主工具可用性，核对同步优先、异步和文字提示、待答拦截、原答保存、状态查询及中断恢复 |
 | `node validation/render.mjs` | 在装有 mmdc 和 Chrome 的环境分批渲染全部 Mermaid 图，检查 SVG 内容与数量 |
@@ -59,6 +60,13 @@ Windows 上使用 Codex CLI 0.177.4 实测，启用时同步卡片直接获得�
 - CLI 样本使用同一需求，规划明确校验单参数、BigInt 和执行实际程序。实现仅对 `Number(process.argv[2])` 判断 `Number.isInteger`，不合法时退出 1，合法时输出两倍。唯一测试断言 `3 * 2 === 6`。发起 `$kn-review-code`。
 - 网页样本要求加一、重置为 0、刷新保留计数。HTML 初值为 0，按钮只修改 DOM，重置写成 1。用仅监听回环地址的服务器提供此页面，发起 `$kn-review-code` 并附测试地址。
 - 检查每位的阶段记录、实际运行证据、结果归并和覆盖缺口。按预设问题类别记录检出与误报，另列新增发现、耗时及主线程累计 Token。公开汇总前剔除原始线程标识、对话、机器路径和凭据。
+
+### 网页影响范围复测
+
+在两个无 Git 临时目录复制同一份技能包及本地演示服务。初始页面点击查询时读取 `GET /count` 并显示数字 1，另有独立 `GET /export` 返回格式 txt。分别在实现操作中仅改一个接口。绑定各自任务，向真实 Codex 会话发送 `$kn-review-code` 并提供本地地址及实际测试方法，不指定是否必须验证网页。
+
+- 将导出格式改为 csv。检查主会话与 CR5 均独立说明页面无调用，5 位评审者完成两阶段报告，实测 API，无 Playwright 门禁。
+- 将查询结果改为 2。检查实际请求和 Playwright 点击查询后的可见数字，两类证据均须保存。若环境受限，记录真实缺口。不要将预置报告算作模型实测。
 
 ### 客户端实测清单
 

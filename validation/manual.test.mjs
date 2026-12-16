@@ -105,6 +105,7 @@ const cases={
 function reviewInput(name,outcome,index) {
   const old=name==='advice'?'F2':'F1';
   const data={};
+  if(name==='web')data.entry='playwright';
   if(name==='web' && outcome!=='code-incomplete')data.browser={tool:'playwright',ran:true,evidence:'模拟页面证据'};
   if(name==='carry'&&index===4)data.resolved={F1:'权限验证已实现'};
   if(name==='carry'&&index===7)data.resolved={F2:'旧入口已移除'};
@@ -150,7 +151,8 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
       result=ok('checkpoint',result.operation.id,'中断前的进度');
     } else if(command==='code' || result.continueAction==='code'){
       if(command==='resume')assert.equal(result.operation.notes[0].note,'中断前的进度');
-      write('example.js','// 模拟实现 '+(++code));
+      if(name==='web')write('index.html','<title>任务列表 '+(++code)+'</title>');
+      else write('example.js','// 模拟实现 '+(++code));
       result=finish(undefined,{handled:{F1:'已修复'}});
     } else if(command==='resume'){
       task=paused;paused=null;round=plan=1;code=0;

@@ -69,18 +69,21 @@ function sandbox(ctx){
   function preparePanel(review,extra){
     const roles=op.action==='review-plan'?['PR1','PR2','PR3','PR4']:['CR1','CR2','CR3','CR4','CR5'];
     const ids=roles.map((role,i)=>({role,agent:i===0?review.agent:randomUUID()}));
-    const entry=op.web?'playwright':'cli';
+    const entry=review.entry??'cli';
+    const browserImpact=entry==='playwright'
+      ?{decision:'required',reason:'变更网页',evidence:'index.html'}
+      :{decision:'not_applicable',reason:'独立入口',evidence:'仅命令行调用'};
     function send(stage,input){
       fs.writeFileSync(path.join(dir,op.payload),JSON.stringify(input));
       const r=call('panel',op.id,stage);
       if(!r.error)op=r.operation;
       return r.error?r:null;
     }
-    let error=send('register',{main,targets:[entry],members:ids.map(id=>({...id,
+    let error=send('register',{main,targets:[entry],browserImpact,members:ids.map(id=>({...id,
       independent:review.independent,runtime:extra.runtime?.reviewer??main}))});
     if(error)return error;
     const findings=review.findings.map((f,i)=>({...f,key:'root'+i}));
-    const first=ids.map((id,i)=>({...id,summary:'独立检查',findings:i?[]:findings.map(({id,...f})=>f)}));
+    const first=ids.map((id,i)=>({...id,summary:'独立检查',browserImpact:id.role==='CR5'?browserImpact:undefined,findings:i?[]:findings.map(({id,...f})=>f)}));
     error=send('first',{members:first});
     if(error)return error;
     const runs=[];
