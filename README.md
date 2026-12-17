@@ -16,7 +16,7 @@
 在工具包所在目录运行，先替换目标目录。
 
 ```powershell
-Copy-Item -LiteralPath .agents -Destination 'D:\Workspace\my-project' -Recurse -Force
+Copy-Item -LiteralPath .agents -Destination 'C:\path\to\project' -Recurse -Force
 ```
 
 Ubuntu 与 macOS 可用下列命令。
