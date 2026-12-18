@@ -20,7 +20,10 @@ test('插件带有本地清单、九条命令、协议、许可和插件版手�
   const files=packageFiles();
   const meta=JSON.parse(files['.codex-plugin/plugin.json']);
   assert.equal(meta.name,'kn');
-  assert.match(meta.version,/^\d+\.\d+\.\d+$/);
+  assert.equal(meta.version,'1.0.1');
+  assert.equal(JSON.parse(files['kn/version.json']).version,'1.0.1');
+  assert.ok(files['kn/用户手册.md'].includes('kn-workflow-kit-1.0.1.tgz'));
+  assert.ok(files['kn/用户手册.md'].includes('kn-workflow-kit-1.0.2.tgz'));
   assert.deepEqual(Object.keys(files).filter(p=>p.endsWith('SKILL.md')).sort(),names.map(n=>'skills/'+n+'/SKILL.md'));
   for(const name of names){
     const base='skills/'+name+'/';
@@ -122,18 +125,18 @@ function simulated(home){
 
 test('升级后安装缓存损坏时回退并重新验证上一版，随后可重试',ctx=>{
   const home=temp(ctx),cli=simulated(home);
-  const v1=packageFiles('1.0.0'),v2=packageFiles('1.1.0');
+  const v1=packageFiles('1.0.0'),v2=packageFiles('1.0.1');
   assert.throws(()=>manage(home,cli,'upgrade',v2),/先运行 kn install/);
   manage(home,cli,'install',v1);
   assert.throws(()=>manage(home,cli,'install',v2),/upgrade/);
   const damaged=(...args)=>{
     const result=cli(...args);
-    if(result.version==='1.1.0')fs.appendFileSync(path.join(result.installedPath,'skills/plan/SKILL.md'),'损坏');
+    if(result.version==='1.0.1')fs.appendFileSync(path.join(result.installedPath,'skills/plan/SKILL.md'),'损坏');
     return result;
   };
   assert.throws(()=>manage(home,damaged,'upgrade',v2),/缓存校验失败.*已恢复 1\.0\.0/);
   assert.match(manage(home,cli,'status',v2),/1\.0\.0.*kn upgrade/);
-  assert.match(manage(home,cli,'upgrade',v2),/1\.1\.0/);
+  assert.match(manage(home,cli,'upgrade',v2),/1\.0\.1/);
   assert.throws(()=>manage(home,cli,'install',v1),/拒绝降级/);
 });
 

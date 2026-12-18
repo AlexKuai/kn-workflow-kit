@@ -17,13 +17,13 @@ function fixture(ctx){
 test('离线 npm 包和单文件同版，不依赖安装脚本、网络或项目配置',ctx=>{
   const {dir,install,uninstall,kn,packageDir,bin}=fixture(ctx);
   const {file,tarball}=buildBundles(dir);
-  assert.equal(path.basename(file),'kn-workflow-kit-1.1.0.mjs');
-  assert.equal(path.basename(tarball),'kn-workflow-kit-1.1.0.tgz');
+  assert.equal(path.basename(file),'kn-workflow-kit-1.0.1.mjs');
+  assert.equal(path.basename(tarball),'kn-workflow-kit-1.0.1.tgz');
   install(tarball);
   const meta=JSON.parse(fs.readFileSync(path.join(packageDir,'package.json')));
   assert.equal(meta.private,true);
   assert.equal(meta.name,'kn-workflow-kit');
-  assert.equal(meta.version,'1.1.0');
+  assert.equal(meta.version,'1.0.1');
   assert.equal(meta.engines.node,'>=22');
   assert.equal(meta.bin.kn,'bin/kn.mjs');
   for(const key of ['scripts','dependencies','optionalDependencies','peerDependencies'])assert.equal(meta[key],undefined);
@@ -35,7 +35,7 @@ test('离线 npm 包和单文件同版，不依赖安装脚本、网络或项目
   const cli=fs.readFileSync(path.join(packageDir,'bin/kn.mjs'),'utf8');
   assert.ok(cli.startsWith('#!/usr/bin/env node\n'));
   assert.equal(cli.match(/main\('([^']+)'/)[1],fs.readFileSync(file,'utf8').match(/main\('([^']+)'/)[1]);
-  assert.equal(kn('--version').trim(),'1.1.0');
+  assert.equal(kn('--version').trim(),'1.0.1');
   assert.match(kn('--help'),/kn install.*upgrade.*status.*uninstall/);
   assert.match(kn('invalid',false),/用法/);
   assert.ok(!fs.existsSync(path.join(dir,'home')));
@@ -54,7 +54,8 @@ test('全局已有同名外部命令时 npm 拒绝覆盖',ctx=>{
 
 test('README 主示例和命令表以插件为主，安装和卸载顺序明确',()=>{
   const readme=fs.readFileSync(path.join(root,'README.md'),'utf8').replaceAll('\r','');
-  assert.match(readme,/npm install -g --offline .\/kn-workflow-kit-1\.1\.0\.tgz\nkn install/);
+  assert.match(readme,/npm install -g --offline .\/kn-workflow-kit-1\.0\.1\.tgz\nkn install/);
+  assert.match(readme,/npm install -g --offline .\/kn-workflow-kit-1\.0\.2\.tgz\nkn upgrade/);
   assert.match(readme,/kn uninstall\nnpm uninstall -g --offline kn-workflow-kit/);
   const primary=readme.split('## 备选安装方式')[0];
   assert.doesNotMatch(primary,/\$kn-/);

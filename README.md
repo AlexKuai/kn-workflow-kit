@@ -13,10 +13,10 @@
 
 用 npm 离线安装管理工具，再用 `kn` 为当前用户安装 Codex 插件。安装一次即可在多个项目使用，每个项目单独保存任务。需要 Node.js 22+、npm 和支持 `codex plugin` 的 Codex CLI。
 
-取得可信的 **kn-workflow-kit-1.1.0.tgz**，核对提供者另行交付的 SHA-256。在文件所在目录运行以下终端命令。已有其他工具占用 `kn` 时请使用下方单文件方案，勿强制覆盖。
+取得可信的 **kn-workflow-kit-1.0.1.tgz**，核对提供者另行交付的 SHA-256。在文件所在目录运行以下终端命令。已有其他工具占用 `kn` 时请使用下方单文件方案，勿强制覆盖。
 
 ```sh
-npm install -g --offline ./kn-workflow-kit-1.1.0.tgz
+npm install -g --offline ./kn-workflow-kit-1.0.1.tgz
 kn install
 kn status
 ```
@@ -79,10 +79,10 @@ $kn:done
 
 ## 管理插件
 
-用 `kn --help` 查看帮助，`kn --version` 查看本地 CLI 版本。升级前先完成或暂停进行中的任务。以下以将来的 1.2.0 离线包为例。
+用 `kn --help` 查看帮助，`kn --version` 查看本地 CLI 版本。升级前先完成或暂停进行中的任务。以下以将来的 1.0.2 离线包为例。
 
 ```sh
-npm install -g --offline ./kn-workflow-kit-1.2.0.tgz
+npm install -g --offline ./kn-workflow-kit-1.0.2.tgz
 kn upgrade
 kn status
 ```
@@ -108,7 +108,7 @@ npm uninstall -g --offline kn-workflow-kit
 
 ### Node.js 单文件插件
 
-无需全局 npm 命令。使用可信的本地文件，运行 `node kn-workflow-kit-1.1.0.mjs install`，将末尾的 install 换成 status、upgrade 或 uninstall 即可查询、升级或卸载。与 npm 版共用同一个 Codex 插件。
+无需全局 npm 命令。使用可信的本地文件，运行 `node kn-workflow-kit-1.0.1.mjs install`，将末尾的 install 换成 status、upgrade 或 uninstall 即可查询、升级或卸载。与 npm 版共用同一个 Codex 插件。
 
 ### 项目级独立技能
 
