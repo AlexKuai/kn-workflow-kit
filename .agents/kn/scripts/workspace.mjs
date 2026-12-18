@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {projectRoot} from './layout.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { check } from './rules.mjs';
 
-export const root = fileURLToPath(new URL('../../../', import.meta.url));
+export const root = projectRoot;
 export const base = path.join(root,'.kn');
 export const hash = x => createHash('sha256').update(x).digest('hex');
 export const read = file => JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));

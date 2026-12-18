@@ -35,6 +35,17 @@ runs:
       env:
         KN_CODEX_DIR: ${{ runner.temp }}/kn-codex
       run: node validation/discovery.mjs
+    - name: 验证离线插件安装、升级、发现和卸载
+      if: inputs.codex-version != ''
+      shell: bash
+      env:
+        KN_CODEX_DIR: ${{ runner.temp }}/kn-codex
+      run: |
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          sudo unshare --net -- sudo -u "$(id -un)" env KN_CODEX_DIR="$KN_CODEX_DIR" "$(command -v node)" validation/plugin-native.mjs
+        else
+          node validation/plugin-native.mjs
+        fi
     - name: Summarize checks
       if: always()
       shell: bash

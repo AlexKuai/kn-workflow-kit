@@ -11,6 +11,21 @@
 
 ## 安装与更新
 
+### 用户级离线插件
+
+在源码目录执行 `node plugin/build.mjs`，得到 `dist/kn-workflow-kit-1.0.0.mjs` 和 SHA-256。只需离线传递这个文件，另行核对摘要。仓库不发布安装包或在线插件市场。
+
+使用者需要 Node.js 22+ 和支持插件管理的 Codex CLI。在文件所在目录运行下列命令。
+
+```sh
+node kn-workflow-kit-1.0.0.mjs install
+node kn-workflow-kit-1.0.0.mjs status
+```
+
+在项目根目录开启新的 Codex 会话，发送 `$kn:status` 或 `$kn:auto-plan 需求描述`。插件版将下文九条命令中的 `$kn-` 换成 `$kn:`，无需复制技能目录。收到新版文件后用新版执行 `upgrade`，用 `uninstall` 卸载。每个项目的 `.kn` 独立保留。详见[手册第 3 章](.agents/kn/用户手册.md#3-安装与更新)。
+
+### 项目级独立技能
+
 需要 Node.js 22 或更高版本。把本目录里的 **.agents** 合并复制到目标工作目录，保留目标中其他技能。无需 Git、npm install、额外插件或常驻进程。更新时也用合并复制，建议先完成当前命令或暂停任务。macOS 的 Finder 可用 Command + Shift + . 显示隐藏目录。Windows 建议使用资源管理器或下列 PowerShell 命令。
 
 在工具包所在目录运行，先替换目标目录。
@@ -25,6 +40,8 @@ Ubuntu 与 macOS 可用下列命令。
 mkdir -p /path/to/project/.agents
 cp -R .agents/. /path/to/project/.agents/
 ```
+
+### 启动 Codex
 
 在项目根目录开启普通模式的新 Codex 会话。推荐的 CLI 参数如下。
 
@@ -80,7 +97,7 @@ $kn-done
 
 ## 本地数据与边界
 
-任务资料位于 `.kn/tasks/<ID>/`。包含需求、决定、版本化规划和评审、实现记录、运行证据、检查点及归档摘要。请将 .kn 作为本地敏感工作资料管理，避免提交或对外分发。更新只合并 .agents。旧格式不兼容时保留数据并提示检查版本。
+任务资料位于 `.kn/tasks/<ID>/`。包含需求、决定、版本化规划和评审、实现记录、运行证据、检查点及归档摘要。请将 .kn 作为本地敏感工作资料管理，避免提交或对外分发。复制版更新只合并 .agents，插件版用新文件升级。旧格式不兼容时保留数据并提示检查版本。
 
 每个任务建立文件摘要基线，保存不超过 1 MiB、通过敏感信息过滤的 UTF-8 文本副本。大文件、二进制和疑似敏感文件只比较摘要，不跟随符号链接。过滤无法识别所有秘密。跳过 .git、.agents、.kn、.codex、.aws、常见构建及依赖目录，具体清单见 [workspace.mjs](.agents/kn/scripts/workspace.mjs)。这些路径内的业务代码需额外人工纳入检查。工作区变化检测覆盖检查点之间仍可见的变化，不能阻止所有外部写入。
 

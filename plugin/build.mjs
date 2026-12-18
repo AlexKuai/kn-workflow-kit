@@ -1,0 +1,68 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
+
+const root=fileURLToPath(new URL('../',import.meta.url));
+const read=file=>fs.readFileSync(path.join(root,file),'utf8').replaceAll('\r\n','\n');
+const config=JSON.parse(read('.agents/kn/version.json'));
+const json=value=>JSON.stringify(value,null,2)+'\n';
+const skills=['plan','auto-plan','review-plan','code','review-code','status','pause','resume','done'];
+
+// 只收录明确分发的文件，避免把本地任务、开发配置或临时脚本放入离线包。
+const resources={
+  scripts:'advisor auto-plan convergence kn layout naming panel questions rules runtime store verification workspace'.split(' ').map(s=>s+'.mjs'),
+  workflows:'advisor auto-plan code plan protocol recovery review'.split(' ').map(s=>s+'.md'),
+  reviewers:'browser code convergence independent plan'.split(' ').map(s=>s+'.md'),
+  templates:['panel.md','result.md'],
+  licenses:['compound-engineering-plugin.txt','gsd-core.txt','gstack.txt','superpowers.txt','复用对照.md','sources.json']
+};
+
+export function packageFiles(version=config.version){
+  if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))throw Error('无效版本');
+  const files={
+    '.codex-plugin/plugin.json':json({name:'kn',version,description:'KN 代码规划、独立评审、实现与任务恢复',
+      skills:'./skills/',interface:{displayName:'KN Workflow Kit',shortDescription:'规划、独立评审和代码实现'}}),
+    'kn/version.json':json({...config,version,plugin:true}),
+    'kn/LICENSE':read('.agents/kn/LICENSE')
+  };
+  const pluginText=text=>text.replaceAll('$kn-','$kn:').replaceAll('node .agents/kn/scripts/kn.mjs','node "<插件根>/kn/scripts/kn.mjs"');
+  for(const [dir,list] of Object.entries(resources)){
+    for(const name of list){
+      const file='kn/'+dir+'/'+name;
+      const body=read('.agents/'+file);
+      files[file]=file.endsWith('.md')?pluginText(body):body;
+    }
+  }
+  const intro='以 Codex 会话的项目工作目录为项目根。插件根为本 SKILL.md 所在目录向上两层。相对文档链接以本文件为准。把 <插件根> 替换为解析出的绝对路径，从项目根启动 Node，不要切换到插件目录。';
+  for(const name of skills){
+    const from='.agents/skills/kn-'+name+'/',to='skills/'+name+'/';
+    const skill=pluginText(read(from+'SKILL.md')).replace('name: kn-'+name,'name: '+name)
+      .replace(/在工作目录向上定位本技能所属的 [^。]+。/,intro);
+    if(!skill.includes(intro))throw Error('技能入口需要适配 '+name);
+    files[to+'SKILL.md']=skill;
+    files[to+'agents/openai.yaml']=pluginText(read(from+'agents/openai.yaml'));
+  }
+  const manual=read('.agents/kn/用户手册.md');
+  // 安装章节同时列出两种原生命令，正文案例统一使用当前安装方式。
+  const start=manual.indexOf('## 3 安装与更新'),end=manual.indexOf('## 4 五分钟上手');
+  if(start<0 || end<start)throw Error('未找到安装章节');
+  files['kn/用户手册.md']=pluginText(manual.slice(0,start))+manual.slice(start,end)+pluginText(manual.slice(end));
+  return files;
+}
+
+export function build(dir=path.join(root,'dist'),version=config.version){
+  const files=packageFiles(version);
+  const payload=gzipSync(JSON.stringify(files),{level:9}).toString('base64');
+  const digest=createHash('sha256').update(payload).digest('hex');
+  const output=path.join(dir,'kn-workflow-kit-'+version+'.mjs');
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(output,read('plugin/install.mjs')+"\nmain('"+payload+"','"+digest+"');\n");
+  return output;
+}
+
+if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const file=build();
+  console.log(file,'SHA-256',createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
+}

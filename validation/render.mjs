@@ -5,10 +5,15 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {root} from './skills.mjs';
+import {packageFiles} from '../plugin/build.mjs';
 
 const manual = path.join(root,'.agents','kn','用户手册.md');
-const charts = fs.readFileSync(manual,'utf8').match(/^```mermaid\r?\n[\s\S]*?^```\s*$/gm) ?? [];
-assert.ok(charts.length>=12,'手册至少应有 12 幅图');
+const diagrams=text=>text.replaceAll('\r','').match(/^```mermaid\n[\s\S]*?^```\s*$/gm) ?? [];
+const standalone=diagrams(fs.readFileSync(manual,'utf8'));
+const plugin=diagrams(packageFiles()['kn/用户手册.md']);
+assert.ok(standalone.length>=12,'手册至少应有 12 幅图');
+assert.equal(plugin.length,standalone.length);
+const charts=[...new Set([...standalone,...plugin])];
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'kn-mermaid-'));
 try {
   const config=path.join(tmp,'puppeteer.json');
@@ -32,7 +37,7 @@ try {
     assert.match(svg,/<svg\b[^>]*viewBox=/,image);
     assert.doesNotMatch(svg,/aria-roledescription="error"|Syntax error in text/i,image);
   }
-  console.log('手册图表全部渲染成功，共 '+images.length+' 幅。');
+  console.log('两版手册各 '+standalone.length+' 幅图全部渲染成功，去重后共 '+images.length+' 幅。');
 } finally {
   fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5});
 }
