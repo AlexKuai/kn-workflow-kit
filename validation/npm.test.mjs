@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import {buildBundles} from '../plugin/build.mjs';
+import {buildBundles,packageFiles} from '../plugin/build.mjs';
 import {root} from './skills.mjs';
 import {isolatedNpm} from './npm-fixture.mjs';
 
@@ -54,12 +54,44 @@ test('全局已有同名外部命令时 npm 拒绝覆盖',ctx=>{
 
 test('README 主示例和命令表以插件为主，安装和卸载顺序明确',()=>{
   const readme=fs.readFileSync(path.join(root,'README.md'),'utf8').replaceAll('\r','');
-  assert.match(readme,/npm install -g --offline .\/kn-workflow-kit-1\.0\.1\.tgz\nkn install/);
-  assert.match(readme,/npm install -g --offline .\/kn-workflow-kit-1\.0\.2\.tgz\nkn upgrade/);
   assert.match(readme,/kn uninstall\nnpm uninstall -g --offline kn-workflow-kit/);
   const primary=readme.split('## 备选安装方式')[0];
   assert.doesNotMatch(primary,/\$kn-/);
   for(const cmd of ['plan','auto-plan','review-plan','code','review-code','status','resume','pause','done'])
     assert.ok(primary.includes('| `$kn:'+cmd+'` |'),cmd);
   assert.ok(readme.includes('## 备选安装方式'));
+});
+
+test('README 和两版手册的源码打包、首次安装和升级示例一致',()=>{
+  const read=file=>fs.readFileSync(path.join(root,file),'utf8').replaceAll('\r','');
+  const config=JSON.parse(read('.agents/kn/version.json'));
+  assert.equal(config.version,'1.0.1');
+  const docs=[
+    ['README',read('README.md'),'## 构建与打包'],
+    ['独立技能手册',read('.agents/kn/用户手册.md'),'### 3.4 从源码自行打包'],
+    ['插件手册',packageFiles()['kn/用户手册.md'],'### 3.4 从源码自行打包']
+  ];
+  for(const [name,doc,heading] of docs){
+    const [intro,rest]=doc.split(heading+'\n');
+    const section=rest?.split(/^##+ /m)[0];
+    assert.ok(section,name+' 缺少 '+heading);
+    assert.match(section,/^node plugin\/build\.mjs$/m,name);
+    for(const item of ['.agents/kn/version.json','dist/','kn-workflow-kit-1.0.1.tgz','kn-workflow-kit-1.0.1.mjs','SHA-256']){
+      assert.ok(section.includes(item),name+' 缺少 '+item);
+    }
+    if(name==='README'){
+      const example=section.match(/```json\n([\s\S]*?)\n```/);
+      assert.ok(example,'README 缺少版本配置示例');
+      assert.deepEqual(JSON.parse(example[1]),config);
+    }else{
+      assert.match(section,/```mermaid\nflowchart/,name);
+      for(const command of ['Get-FileHash -Algorithm SHA256 -LiteralPath','sha256sum','shasum -a 256']){
+        assert.ok(section.includes(command+' ./kn-workflow-kit-1.0.1.tgz'),name+' 缺少 '+command);
+      }
+    }
+    for(const examples of name==='README'?[intro]:[intro,section]){
+      assert.match(examples,/^npm install -g --offline \.\/kn-workflow-kit-1\.0\.1\.tgz\nkn install\nkn status$/m,name);
+      assert.match(examples,/^npm install -g --offline \.\/kn-workflow-kit-1\.0\.2\.tgz\nkn upgrade\nkn status$/m,name);
+    }
+  }
 });
