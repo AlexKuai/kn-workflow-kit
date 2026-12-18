@@ -1,12 +1,12 @@
 # 验收记录与复测
 
-工具包开箱使用只复制 .agents。开发验收使用此目录，所有临时任务均应建立在单独的测试目录中。三平台检查、真实会话结果和 14 项需求对照见[验收报告](验收报告.md)。
+用户可选择复制 .agents 或使用单文件离线插件。开发验收使用此目录，所有临时任务均应建立在单独的测试目录中。三平台检查、真实会话结果和 14 项需求对照见[验收报告](验收报告.md)。
 
 ## GitHub Actions
 
 | 工作流 | 触发方式 | 验证范围 |
 | --- | --- | --- |
-| [CI](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/ci.yml) | main 推送、面向 main 的 PR、手动 | Ubuntu、Windows、macOS × Node.js 22 和 24。三个 Node.js 22 作业另用 Codex CLI 0.177.4 验证技能发现 |
+| [CI](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/ci.yml) | main 推送、面向 main 的 PR、手动 | Ubuntu、Windows、macOS × Node.js 22 和 24。三个 Node.js 22 作业另用 Codex CLI 0.177.4 验证两种分发方式。Ubuntu 的插件生命周期测试使用隔离网络命名空间 |
 | [Codex Compatibility](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/codex-compatibility.yml) | 每周一 01:17 UTC、手动 | Ubuntu、Node.js 22、运行时解析的 `@openai/codex@latest` |
 
 在 Actions 页面选择工作流后点击 **Run workflow** 即可手动复测。每个作业在摘要中记录平台、实际版本和分项结果。若仅兼容性检查失败，先查看首次失败的 CLI 版本和 `skills/list` 返回结果。固定版由 CI 工作流显式指定，兼容性检查不会自动改动它。
@@ -30,10 +30,18 @@
 | `node --test validation/browser.test.mjs` | 双方判断、缺失依据、间接影响、累计改动与撤销、网页旧项、换人及升级恢复 |
 | `node --test validation/panel.test.mjs` | 固定角色、两阶段提交、独立身份、证据、冲突仲裁、失联恢复、旧报告兼容与问答分发 |
 | `node --test validation/questions.test.mjs` | 模拟宿主工具可用性，核对同步优先、异步和文字提示、待答拦截、原答保存、状态查询及中断恢复 |
+| `node --test validation/plugin.test.mjs` | 校验插件文件、命令前缀、许可、构建可复现性、旧任务、双阶段流程和模拟升级失败回退 |
+| `node validation/plugin-native.mjs` | 在临时用户目录运行真实 CLI，安装、升级、降级拦截、发现九个插件技能并卸载。可通过 KN_CODEX_BIN 指定原生 CLI 的绝对路径 |
 | `node validation/render.mjs` | 在装有 mmdc 和 Chrome 的环境分批渲染全部 Mermaid 图，检查 SVG 内容与数量 |
 | `node --test validation/integrity.test.mjs` | 脚本语法、九项技能的元数据及内部链接、JSON 配置、MIT 许可证和第三方来源完整。破坏临时副本时能检测失败 |
 | `node --test validation/workflow.test.mjs` | 无 Git、越序拦截、两种跳过、历史阻塞、并发接管、版本恢复和浏览器证据等场景通过 |
 | `node validation/discovery.mjs` | 启动已安装的 Codex，独立名单中的九个技能全部启用，作用域均为 repo，路径均指向临时项目 |
+
+### 构建与离线验收
+
+从仓库根目录运行 `node plugin/build.mjs`。构建器只打包所列资源，生成的版本取自 `.agents/kn/version.json` 中的 version，独立于任务 schema。新增资源须同步检查构建清单。发布新版本前更新版本和安装示例，使用不同版本验证升级。同版本重复安装只核对已安装的版本。
+
+单文件位于本地 dist，建议通过独立可信渠道交付 SHA-256。CI 不上传安装包。自动集成测试用临时包模拟后续版本。Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.js 22 作业还在无外网的命名空间中运行。桌面端验收需另行确认同一用户下重启后能找到 KN 插件、能在新项目调用九个命令以及卸载后命令消失。
 
 技能发现支持将原生可执行文件路径作为第一个参数传入。CI 只在运行器临时目录安装 Codex，并通过 `KN_CODEX_DIR` 指定 npm 安装前缀。自动化测试使用构造的评审 JSON，不发起模型请求。卡片、子 Agent 问答、真实浏览器操作、权限提示和桌面端体验按下方清单单独验收。
 

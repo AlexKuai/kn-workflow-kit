@@ -12,7 +12,7 @@ const main={model:'test',effort:'high',source:'fixture'};
 function report(findings=[],other={}) {
   return {agent:randomUUID(),independent:true,coverage:'task',complete:true,findings,...other};
 }
-function sandbox(ctx){
+function sandbox(ctx,plugin){
   const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'kn 工作 目录-'));
   ctx.after(()=>fs.rmSync(cwd,{recursive:true,force:true,maxRetries:4}));
   const at=(...p)=>path.join(cwd,...p);
@@ -25,9 +25,9 @@ function sandbox(ctx){
       fs.copyFileSync(from,to);
     }
   };
-  install();
+  if(!plugin)install();
   let session='one', op, dir, accept='';
-  const cli='.agents/kn/scripts/kn.mjs';
+  const cli=plugin?path.join(plugin,'kn/scripts/kn.mjs'):'.agents/kn/scripts/kn.mjs';
   function options(id) {
     const env={...process.env,KN_ACCEPT_CHANGES:accept};
     // 清除宿主会话和搜索路径，Windows 环境变量名不区分大小写。

@@ -1,3 +1,5 @@
+import {commandPrefix} from './layout.mjs';
+
 // The first action is the sole recommendation. All interfaces consume this table.
 const routes = {
   idle: ['plan', 'resume'],
@@ -40,12 +42,12 @@ export function menu(t, paused = false) {
     pause: '[暂停说明]', resume: '[任务 ID]'
   };
   return actions.map((action, i) => ({
-    command: '$kn-' + action, argument: args[action] || '', recommended: i === 0
+    command: commandPrefix + action, argument: args[action] || '', recommended: i === 0
   }));
 }
 
 export function authorize(t, action, input) {
-  check(menu(t).some(x => x.command === '$kn-' + action), '当前状态不允许执行该命令');
+  check(menu(t).some(x => x.command === commandPrefix + action), '当前状态不允许执行该命令');
   if ((action === 'plan' && required(t)) || (action==='auto-plan' && autoRequired(t))) check(hasText(input), '请提供需求或修订内容');
   if (['done', 'status'].includes(action)) check(!input, '该命令不接受参数');
 }
