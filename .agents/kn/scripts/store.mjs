@@ -87,7 +87,8 @@ export function save(t,event,details={}) {
   const dir = dirOf(t);
   t.revision++;
   t.updated = now();
-  t.history.push({at:t.updated,rev:t.revision,event,state:t.state,round:t.round,...details});
+  t.history.push({at:t.updated,rev:t.revision,event,state:t.state,round:t.round,
+    ...(t.autoPlan?{autoId:t.autoPlan.id,autoReason:t.autoPlan.reason}:{}),...details});
   // task.json is authoritative. All other indexes and summaries are rebuildable.
   write(safePath(dir,'task.json'),t);
   write(safePath(dir,'events.jsonl'),t.history.map(h=>JSON.stringify(h)).join('\n')+'\n');
@@ -103,9 +104,14 @@ export function inspect(t) {
   const baseline = read(safePath(dir,'baseline/index.json'));
   const head = read(safePath(dir,t.headFile));
   const plan = t.artifacts.findLast(a => a.action === 'plan');
-  const planChanged = plan && [plan,plan.matrix].filter(Boolean).some(a=>
-    !fs.existsSync(safePath(dir,a.path)) || hash(fs.readFileSync(safePath(dir,a.path))) !== a.hash);
-  return {current,planChanged:!!planChanged,drift:current.digest !== t.head,
+  const parts=[plan,plan?.matrix].filter(Boolean);
+  const hashes=parts.map(a=>{
+    const file=safePath(dir,a.path);
+    return fs.existsSync(file)?hash(fs.readFileSync(file)):null;
+  });
+  const planChanged=parts.some((a,i)=>a.hash!==hashes[i]);
+  const changedPlanHash=planChanged?hash(JSON.stringify(hashes)):undefined;
+  return {current,planChanged,changedPlanHash,drift:current.digest !== t.head,
     external:changes(head,current),changes:changes(baseline,current)};
 }
 export function setHead(t,snap) {
@@ -115,8 +121,10 @@ export function setHead(t,snap) {
 }
 export function view(t,inspection) {
   if (!t || t.op) return t;
-  if (inspection?.planChanged) return {...t,state:'plan-changed'};
-  if (inspection?.drift && t.state === 'plan-pass') return {...t,state:'planned'};
+  if (inspection?.planChanged) return {...t,state:'plan-changed',
+    autoPlan:t.autoPlan?.reason==='ready'?undefined:t.autoPlan};
+  if (inspection?.drift && (t.state==='plan-pass' ||
+      (t.state==='plan-advice' && t.autoPlan?.reason==='ready')))return {...t,state:'planned',autoPlan:undefined};
   if (inspection?.drift && ['code-pass','code-advice'].includes(t.state)) return {...t,state:'coded'};
   return t;
 }
@@ -128,7 +136,7 @@ export function result(t,extra={}) {
   const next = menu(active, !t && last?.paused);
   return {
     task:t?.id ?? null, title:t?.title, state:active?.state ?? 'idle', round:t?.round, plan:t?.plan, code:t?.code,
-    revision:t?.revision, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
+    revision:t?.revision, autoPlan:active?.autoPlan, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
     issues:t?.issues.filter(i=>i.status !== 'closed'),
     verificationItems:t?.verificationItems,testMatrix:t?.artifacts.findLast(a=>a.action==='plan')?.matrix?.path,
     lastReview:t?.reviews.at(-1), latestPlan:t?.artifacts.findLast(a=>a.action === 'plan')?.path,

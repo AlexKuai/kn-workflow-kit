@@ -146,6 +146,22 @@ test('真实验证失败必须关联阻塞，后续需求取消须有新的依�
   assert.equal(done.verificationItems[0].status,'retired');
 });
 
+test('自动规划保留仲裁后的移交，未决仲裁停止且不消耗完整评审次数',ctx=>{
+  const s=setup(ctx);
+  const votes={PR1:{findings:[blocker]},PR2:{findings:[{...transfer,key:blocker.key}]}};
+  const a=s.start('auto-plan').finish(votes,{locked:{choice:'unknown',evidence:'缺少关键前提'}});
+  assert.equal(a.autoPlan.reason,'incomplete');
+  assert.equal(a.autoPlan.reviews,0);
+  assert.equal(a.state,'plan-incomplete');
+  const b=s.start('auto-plan').finish(votes,{locked:{choice:'PR2',evidence:'验收依据已确认'}});
+  assert.equal(b.autoPlan.reason,'ready');
+  assert.equal(b.verificationItems[0].status,'pending');
+  assert.equal(b.state,'plan-pass');
+  assert.equal(b.next[0].command,'$kn-code');
+  assert.equal(b.runtime.reviewers.length,5);
+  assert.equal(b.operation,undefined);
+});
+
 test('同版本不重复计数，三版阻塞给出趋势，仲裁移交旧阻塞后停止连续计数',ctx=>{
   const s=setup(ctx);
   const review=()=>s.start().finish({PR3:{findings:[{...blocker,id:'F1'}]}});

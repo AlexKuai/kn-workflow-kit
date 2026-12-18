@@ -21,11 +21,20 @@ export const check = (ok, message) => { if (!ok) throw new Error(message); };
 export const inCode = t => t.state === 'coded' || t.state.startsWith('code-');
 export const required = t => !t || inCode(t) || t.state === 'plan-changed' || !t.issues.some(i => i.phase === 'plan' && i.status === 'open');
 
+const autoRequired=t=>!t || inCode(t) || t.state==='plan-changed';
+
 export function menu(t, paused = false) {
   const state = !t ? paused ? 'paused' : 'idle' : t.op ? 'interrupted' : t.state;
-  const actions = [...routes[state], 'status'];
+  const actions = [...routes[state]];
+  if(state==='plan-advice' && t.autoPlan?.reason==='ready'){
+    actions.splice(actions.indexOf('code'),1);
+    actions.unshift('code');
+  }
+  if(actions.includes('plan'))actions.push('auto-plan');
+  actions.push('status');
   if (t && !actions.includes('pause')) actions.push('pause');
   const args = {
+    'auto-plan': autoRequired(t) ? '<需求或修订内容>' : '[补充内容]',
     plan: required(t) ? '<需求或修订内容>' : '[补充内容]',
     code: '[实现约束或修复说明]', 'review-plan': '[补充信息]', 'review-code': '[补充信息]',
     pause: '[暂停说明]', resume: '[任务 ID]'
@@ -37,7 +46,7 @@ export function menu(t, paused = false) {
 
 export function authorize(t, action, input) {
   check(menu(t).some(x => x.command === '$kn-' + action), '当前状态不允许执行该命令');
-  if (action === 'plan' && required(t)) check(hasText(input), '请提供需求或修订内容');
+  if ((action === 'plan' && required(t)) || (action==='auto-plan' && autoRequired(t))) check(hasText(input), '请提供需求或修订内容');
   if (['done', 'status'].includes(action)) check(!input, '该命令不接受参数');
 }
 

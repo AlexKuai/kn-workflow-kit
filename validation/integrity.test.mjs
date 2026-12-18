@@ -18,7 +18,7 @@ test('所有工具包和验证脚本通过 Node.js 语法检查',()=>{
   }
 });
 
-test('八项 KN 技能的名称、元数据和内部引用完整',()=>verifySkills(agents));
+test('九项 KN 技能的名称、元数据和内部引用完整',()=>verifySkills(agents));
 
 test('技能丢失、名称错误或引用失效时检查必须失败',ctx=>{
   const copy = fs.mkdtempSync(path.join(os.tmpdir(),'kn-integrity-'));

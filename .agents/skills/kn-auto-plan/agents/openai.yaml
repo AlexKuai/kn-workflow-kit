@@ -1,0 +1,6 @@
+interface:
+  display_name: "KN · 自动规划"
+  short_description: "自动制定、独立评审和修订规划，最多评审三次，进入实现前停止。"
+  default_prompt: "$kn-auto-plan 请描述需求，已有规划时可直接启动自动评审和修订"
+policy:
+  allow_implicit_invocation: false

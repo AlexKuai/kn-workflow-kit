@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 
 export const root = fileURLToPath(new URL('../',import.meta.url));
 export const expected = [
-  'kn-code','kn-done','kn-pause','kn-plan','kn-resume','kn-review-code','kn-review-plan','kn-status'
+  'kn-auto-plan','kn-code','kn-done','kn-pause','kn-plan','kn-resume','kn-review-code','kn-review-plan','kn-status'
 ];
 
 export function verifySkills(agents) {

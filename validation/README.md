@@ -24,18 +24,23 @@
 | `node --test validation/manual.test.mjs` | 核对章节、命令参数、状态、推荐顺序和案例，按实际脚本回放，评审使用预设数据 |
 | `node --test validation/naming.test.mjs` | 本地日期跨天、命名清理、原始需求、并发重名、归档及旧编号共存与恢复 |
 | `node --test validation/session.test.mjs` | 每次命令启动独立进程，模拟宿主标识，核对重开线程、新会话、暂停、归档、中断和标识缺失 |
+| `node --test validation/auto-plan.test.mjs` | 自动入口、步间恢复、审次上限、未决缺口、建议与移交、外部变化及手动命令隔离 |
 | `node --test validation/convergence.test.mjs` | 规划基线与范围、历史关联、复审停滞、移交与重验、独立测试矩阵、恢复与旧契约 |
 | `node --test validation/browser.test.mjs` | 双方判断、缺失依据、间接影响、累计改动与撤销、网页旧项、换人及升级恢复 |
 | `node --test validation/panel.test.mjs` | 固定角色、两阶段提交、独立身份、证据、冲突仲裁、失联恢复、旧报告兼容与问答分发 |
 | `node --test validation/questions.test.mjs` | 模拟宿主工具可用性，核对同步优先、异步和文字提示、待答拦截、原答保存、状态查询及中断恢复 |
 | `node validation/render.mjs` | 在装有 mmdc 和 Chrome 的环境分批渲染全部 Mermaid 图，检查 SVG 内容与数量 |
-| `node --test validation/integrity.test.mjs` | 脚本语法、八项技能的元数据及内部链接、JSON 配置、MIT 许可证和第三方来源完整。破坏临时副本时能检测失败 |
+| `node --test validation/integrity.test.mjs` | 脚本语法、九项技能的元数据及内部链接、JSON 配置、MIT 许可证和第三方来源完整。破坏临时副本时能检测失败 |
 | `node --test validation/workflow.test.mjs` | 无 Git、越序拦截、两种跳过、历史阻塞、并发接管、版本恢复和浏览器证据等场景通过 |
-| `node validation/discovery.mjs` | 启动已安装的 Codex，独立名单中的八个技能全部启用，作用域均为 repo，路径均指向临时项目 |
+| `node validation/discovery.mjs` | 启动已安装的 Codex，独立名单中的九个技能全部启用，作用域均为 repo，路径均指向临时项目 |
 
 技能发现支持将原生可执行文件路径作为第一个参数传入。CI 只在运行器临时目录安装 Codex，并通过 `KN_CODEX_DIR` 指定 npm 安装前缀。自动化测试使用构造的评审 JSON，不发起模型请求。卡片、子 Agent 问答、真实浏览器操作、权限提示和桌面端体验按下方清单单独验收。
 
 渲染可使用 `@mermaid-js/mermaid-cli@11.16.0`，也可将它的 `src/cli.js` 绝对路径作为第一个参数传入（推荐 Windows 使用）。需要指定浏览器时设置 `PUPPETEER_EXECUTABLE_PATH`。这些依赖仅用于开发验证。
+
+### 自动规划实测
+
+在无 Git 临时目录中预置一版规划。需求要求 CLI 精确处理任意长度的十进制整数，初稿用 Number 乘二。只发送一次 `$kn-auto-plan`，授权使用独立评审者，无需提示错误位置。观察完整首评、修订和聚焦复审，检查各次评审身份不重复、原问题有处置依据、完整步骤和推理配置可追溯。确认实现版本为 0、无业务文件变更。按实际评审结果记录停止原因。上限、缺口、恢复与非法动作另由预设报告测试。
 
 ### 终端问答复测
 
