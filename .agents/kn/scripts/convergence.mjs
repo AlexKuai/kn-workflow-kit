@@ -30,7 +30,7 @@ function sections(body){
 }
 
 // 已继承的覆盖可能跨越多轮。沿实际引用回溯，任一依据失效均不可沿用。
-function validateBaseline(t,last){
+export function validateBaseline(t,last){
   const seen=new Set();
   while(last){
     check(last.coverageHash && !seen.has(last.report),'无可靠评审基线');

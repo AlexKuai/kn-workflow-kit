@@ -75,7 +75,9 @@ test('逐项核对手册 14 种情形下的白名单、推荐项及参数规则'
     for(const skill of expected) {
       const name='$'+skill, action=skill.slice(3);
       const item=next.find(x=>x.command===name);
-      const label=name==='$kn-plan'?args[name].split(' 或 ')[hasPlanIssues?1:0]:args[name];
+      const optionalAuto=['planned','plan-blocked','plan-advice','plan-incomplete','plan-pass'].includes(state);
+      const label=name==='$kn-plan'?args[name].split(' 或 ')[hasPlanIssues?1:0]:
+        name==='$kn-auto-plan'?args[name].split(' 或 ')[optionalAuto?1:0]:args[name];
       if(item) assert.equal(item.argument,label,state+' '+name);
       for(const input of ['','测试']) {
         const allowed=item && (input?label!=='':!label.startsWith('<'));
@@ -91,6 +93,7 @@ const scenarios=new Map([...manual.matchAll(/<!-- 场景 (\w+) -->\n```text\n([\
   .map(([,name,body])=>[name,body.split('\n')]));
 // Each step independently specifies the expected result. ! means refusal without changes.
 const cases={
+  automatic:['planned','plan-pass','coded'],
   quick:['planned','plan-pass','coded','code-pass','done'],
   invalid:['!','!','planned','!','!','planned'],
   skip:['planned','coded','planned','coded','code-pass','done'],
@@ -148,6 +151,16 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
       } else if(state.startsWith('code'))round++;
       plan++;
       result=finish(undefined,{handled:{F1:'已按案例修订'}});
+    } else if(command==='auto-plan'){
+      assert.equal(result.operation.action,'review-plan');
+      result=finish(report([issue('P1')]));
+      assert.equal(result.operation.action,'plan');
+      result=finish(undefined,{handled:{F1:'改用精确整数运算'}});
+      plan++;
+      assert.equal(result.operation.action,'review-plan');
+      result=finish(report([],{resolved:{F1:'已覆盖精度边界'}}));
+      assert.equal(result.autoPlan.reviews,2);
+      assert.equal(result.autoPlan.reason,'ready');
     } else if(command.startsWith('review-')){
       result=finish(reviewInput(name,outcome,i));
       if(name==='handoff')assert.equal(result.verificationItems[0].status,i===5?'verified':'pending');

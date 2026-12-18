@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {beginAuto,advanceAuto} from './auto-plan.mjs';
 import {recordConvergence} from './convergence.mjs';
 import {implementation,checkArchive} from './verification.mjs';
 import { startPanel, panelStep, aggregate } from './panel.mjs';
@@ -9,7 +10,8 @@ import { ask, answer, requireAnswered } from './questions.mjs';
 import { session, hasSession, now, all, create, save, inspect, locked, result, view, setHead } from './store.mjs';
 
 const [cmd = 'status', ...args] = process.argv.slice(2);
-const namedPlan = cmd === 'plan' && args.length>1 && args[0] === '--title';
+const planning = cmd==='plan' || cmd==='auto-plan';
+const namedPlan = planning && args.length>1 && args[0] === '--title';
 const input = namedPlan ? args[3] : args.join(' ').trim();
 const mine = () => all().find(t => t.owner === session);
 const output = data => console.log(JSON.stringify(data,null,2));
@@ -22,6 +24,12 @@ function openOperation(t, action, text, snap) {
     draft:prefix+'draft.md', payload:prefix+'result.json', notes:[], web:t.web || snap.web};
   fs.mkdirSync(safePath(dirOf(t),prefix),{recursive:true,mode:0o700});
   fs.mkdirSync(safePath(dirOf(t),'evidence',id),{recursive:true,mode:0o700});
+}
+
+// 只有显式重建时才接受启动时已确认的外改版本。自动修订不继承这项例外。
+function invalidPlan(t,env){
+  if(t.op.action!=='plan')return env.planChanged;
+  return !!t.autoPlan && t.autoPlan.rebuildFrom!==env.changedPlanHash;
 }
 
 function resume(t) {
@@ -41,8 +49,9 @@ function resume(t) {
   if (previousOwner && previousOwner !== session) {
     write(safePath('sessions',previousOwner+'.json'),{task:null,revision:target.revision+1});
   }
-  if (was && was.action !== 'plan' && inspect(target).planChanged) {
+  if (was && invalidPlan(target,inspect(target))) {
     delete target.op;
+    if(target.autoPlan)target.autoPlan.reason='plan-changed';
     save(target,'invalidated',{old:was,reason:'plan-changed'});
     return result(target,{restored:true,invalidated:was.action});
   }
@@ -67,7 +76,7 @@ function resume(t) {
 function start(t,action,text) {
   if (!t) t = create(text,namedPlan ? args[1] : undefined);
   const env = inspect(t);
-  if (env.planChanged) check(action === 'plan' && hasText(text),'规划文件发生外部变化，请明确依据并重新规划');
+  if (env.planChanged) check(planning && hasText(text),'规划文件发生外部变化，请明确依据并重新规划');
   const snap = env.current;
   if (env.drift) {
     check(process.env.KN_ACCEPT_CHANGES === snap.digest,'发现工作区变化，确认归属后携带当前 fingerprint 重试');
@@ -75,6 +84,13 @@ function start(t,action,text) {
     if (!env.planChanged) t.state = view(t,env).state;
     setHead(t,snap);
   }
+  if(action==='auto-plan'){
+    action=beginAuto(t,text,env);
+    if(!action){
+      save(t,'auto-ready',{report:t.autoPlan.existing});
+      return result(t);
+    }
+  }else delete t.autoPlan;
   openOperation(t,action,text,snap);
   if(action.startsWith('review-'))startPanel(t,env.changes);
   save(t,'begin',{action,input:text,id:t.op.id});
@@ -119,6 +135,7 @@ function unavailable(t) {
   write(safePath(dirOf(t),file+'.json'),data);
   t.artifacts.push({action:op.action,path:file,hash:hash(body),round:t.round,plan:t.plan,code:t.code});
   delete t.op;
+  advanceAuto(t,op.action,file);
   save(t,'review-unavailable',{reason,old:op});
   return result(t,{incomplete:reason,completed:file,runtime:data.runtime});
 }
@@ -174,7 +191,7 @@ function finish(t) {
   check(hasText(body),'缺少正文');
   const env = inspect(t);
   const action = op.action;
-  check(action === 'plan' || !env.planChanged,'规划发生变化，不能使用原结论');
+  check(!invalidPlan(t,env),'规划发生变化，请先恢复并明确重建依据');
   check(action === 'code' || env.current.digest === op.base,'评审或规划期间工作区发生变化，请检查归属并重新开始');
   if (data.decisions !== undefined) {
     check(Array.isArray(data.decisions) && data.decisions.every(hasText),'decisions 必须是字符串数组');
@@ -219,6 +236,12 @@ function finish(t) {
     ...(action==='plan' && data.scopeChanged===true?{scopeChanged:true}:{})});
   setHead(t,env.current);
   delete t.op;
+  // 同一事务同时提交本步和下一步检查点，恢复时无需猜测是否要重跑。
+  const next=advanceAuto(t,action,name);
+  if(next){
+    openOperation(t,next,'',env.current);
+    if(next==='review-plan')startPanel(t,env.changes);
+  }
   save(t,'finish',{action,id:op.id,path:name,runtime:data.runtime});
   return result(t,{completed:name,runtime:data.runtime});
 }
@@ -275,12 +298,14 @@ function run() {
     const old = currentOp(t);
     const reason = args.slice(1).join(' ').trim();
     check(reason,'重启需说明原因');
-    const snap = snapshot();
+    const env=inspect(t);
+    check(!invalidPlan(t,env),'规划发生变化，请先恢复并明确重建依据');
+    const snap=env.current;
     check(snap.digest === t.head || process.env.KN_ACCEPT_CHANGES === snap.digest,
       '先确认工作区变化，携带当前 fingerprint 重试');
     setHead(t,snap);
     openOperation(t,old.action,old.input,snap);
-    if(old.action.startsWith('review-'))startPanel(t,inspect(t).changes);
+    if(old.action.startsWith('review-'))startPanel(t,env.changes);
     t.op.notes = old.notes;
     save(t,'restart',{old,reason});
     return result(t,{started:true});
@@ -293,7 +318,7 @@ function run() {
   authorize(effective,cmd,input);
   if (cmd === 'resume') return resume(t);
   if (cmd === 'pause' || cmd === 'done') return stop(t,cmd);
-  check(phases.includes(cmd),'未知命令');
+  check(cmd==='auto-plan' || phases.includes(cmd),'未知命令');
   return start(t,cmd,input);
 }
 
@@ -306,7 +331,7 @@ try {
   else {
     // Only preflight unbound sessions. Bound sessions need a fresh workspace view under lock.
     if (!['checkpoint','finish','restart'].includes(cmd) && !mine()) authorize(null,cmd,input);
-    output(locked(run,cmd==='plan' ? 5000 : 0));
+    output(locked(run,planning ? 5000 : 0));
   }
 } catch (e) {
   let state = {};

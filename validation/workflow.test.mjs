@@ -154,7 +154,7 @@ test('评审中规划被外改时，恢复可重新规划且旧操作失效',ctx
   finish(report(),{},true);
   const recovered=ok('resume');
   assert.equal(recovered.invalidated,'review-code');
-  assert.deepEqual(recovered.next.map(x=>x.command),['$kn-plan','$kn-status','$kn-pause']);
+  assert.deepEqual(recovered.next.map(x=>x.command),['$kn-plan','$kn-auto-plan','$kn-status','$kn-pause']);
   fail('finish',start.operation.id);
   ok('plan','确认新依据');const revised=finish();
   assert.equal(revised.state,'planned');assert.equal(revised.round,2);
