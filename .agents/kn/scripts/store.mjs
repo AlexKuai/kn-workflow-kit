@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { read, safePath, dirOf, write, hash, snapshot, changes } from './workspace.mjs';
 import { check, menu } from './rules.mjs';
 import { hints } from './runtime.mjs';
+import {advisorInput} from './advisor.mjs';
 import { pendingQuestion } from './questions.mjs';
 import { isTaskId, nextId, taskLabel } from './naming.mjs';
 
@@ -136,7 +137,7 @@ export function result(t,extra={}) {
   const next = menu(active, !t && last?.paused);
   return {
     task:t?.id ?? null, title:t?.title, state:active?.state ?? 'idle', round:t?.round, plan:t?.plan, code:t?.code,
-    revision:t?.revision, autoPlan:active?.autoPlan, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
+    revision:t?.revision, autoPlan:active?.autoPlan, advisorInput:t?advisorInput(t):undefined, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
     issues:t?.issues.filter(i=>i.status !== 'closed'),
     verificationItems:t?.verificationItems,testMatrix:t?.artifacts.findLast(a=>a.action==='plan')?.matrix?.path,
     lastReview:t?.reviews.at(-1), latestPlan:t?.artifacts.findLast(a=>a.action === 'plan')?.path,

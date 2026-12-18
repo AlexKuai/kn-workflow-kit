@@ -32,7 +32,7 @@ CR5 的 first 成员对象另须包含独立判断，例如 `"browserImpact":{"d
 
 ## 规划终稿与代码验证项
 
-规划初审不写 id、related、relation。终稿 findings 保留通用字段，另按[规划收敛规则](../reviewers/convergence.md)补充阻塞依据或移交字段。历史关联仅用于复核。原阻塞改为移交时仍要写原 id 及降级依据，按 conflicts 仲裁。登记时可用顶层 fullReview=true 要求全审。
+规划初审不写 id、related、relation。规划 P0–P2 终稿必填 requiredProperty（必须满足的条件），fix 仅作建议。终稿 findings 保留通用字段，另按[规划收敛规则](../reviewers/convergence.md)补充阻塞依据或移交字段。历史关联仅用于复核。原阻塞改为移交时仍要写原 id 及降级依据，按 conflicts 仲裁。登记时可用顶层 fullReview=true 要求全审。
 
 代码复核时 CR4 与 CR5 各自在 final 成员对象加 checks，对 panel.verificationItems 逐个独立报告。CR4 运行测试并说明断言能否识别错误，CR5 对目标入口实测，pass 的 run 引用本人本轮 runs 中对应 kind 的证据文件名，不能只跑同类入口的其他场景。
 

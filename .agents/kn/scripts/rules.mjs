@@ -71,8 +71,13 @@ export function review(t,phase,data,agents) {
     if (item.phase !== phase) item.origin = item.phase;
     Object.assign(item, { phase, level:f.level, location:f.location, evidence:f.evidence,
       impact:f.impact, fix:f.fix, roles:f.roles, status:'open' });
-    if(r.planning)Object.assign(item,{key:f.rootKey,refs:f.refs,trigger:f.trigger,beforeCode:f.beforeCode,
-      related:f.related,relation:f.relation,reason:f.reason});
+    if(r.planning){
+      Object.assign(item,{key:f.rootKey,refs:f.refs,trigger:f.trigger,beforeCode:f.beforeCode,
+        requiredProperty:f.requiredProperty});
+      // 沿用旧编号时保留原衍生链。回归重开同一个 F，不能形成指向自己的父链。
+      if(f.relation && !(f.relation==='regression' && item.relation==='derived'))
+        Object.assign(item,{related:f.related,relation:f.relation,reason:f.reason});
+    }
     if(f.browser)item.browser=true;
     f.id = item.id;
   }
@@ -93,7 +98,12 @@ export function review(t,phase,data,agents) {
 export function revise(t, phase, data) {
   for (const i of t.issues.filter(i => i.phase === phase && i.status !== 'closed')) {
     const proof = data.handled?.[i.id];
-    if (hasText(proof)) Object.assign(i, {status:'pending-verification', response:proof});
+    if (hasText(proof)) {
+      if(phase==='plan' && i.level!=='P3'){
+        (i.attempts??=[]).push({requiredProperty:i.requiredProperty,fix:i.fix,response:proof});
+      }
+      Object.assign(i, {status:'pending-verification', response:proof});
+    }
     if (phase === 'plan' && i.level !== 'P3') {
       check(i.status === 'pending-verification', '需要记录规划阻塞项的修订依据 ' + i.id);
     }

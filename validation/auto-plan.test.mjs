@@ -5,7 +5,11 @@ import path from 'node:path';
 import {sandbox,issue,report} from './fixture.mjs';
 
 const blocker=()=>report([issue('P1')]);
-const fix={handled:{F1:'修订精度约束'}};
+const fix={handled:{F1:'修订精度约束'},revisions:{F1:{kind:'technical'}}};
+function skipPA(s,r){
+  assert.equal(r.autoPlan.advisor.status,'pending');
+  return s.ok('advisor',r.operation.id,'unavailable','宿主没有可用名额');
+}
 const pass=()=>report([],{resolved:{F1:'验收要求与算法一致'}});
 const task=s=>JSON.parse(fs.readFileSync(path.join(s.dir(),'task.json')));
 function active(r,action,reviews){
@@ -77,7 +81,7 @@ test('第三次通过优先于次数上限，回执丢失可只读找回每一�
   s.finish();
   s.finish(blocker());
   s.finish(undefined,fix);
-  s.finish(report([{...issue('P1'),id:'F1'}]));
+  skipPA(s,s.finish(report([{...issue('P1'),id:'F1'}])));
   s.finish(undefined,fix);
   s.finish(pass());
   const before=task(s);
@@ -100,6 +104,7 @@ test('连阻三次立即停止，重新启动先修订且保留历史，新额�
     active(s.finish(undefined,i===1?{}:fix),'review-plan',i-1);
     r=s.finish(i===1?blocker():report([{...issue('P1'),id:'F1'}]));
     if(i<3)active(r,'plan',i);
+    if(i===2)skipPA(s,r);
   }
   stopped(r,'limit','plan-blocked',3);
   assert.equal(r.plan,3);
@@ -108,6 +113,7 @@ test('连阻三次立即停止，重新启动先修订且保留历史，新额�
   const b=s.ok('auto-plan');
   active(b,'plan',0);
   assert.notEqual(b.autoPlan.id,a.autoPlan.id);
+  skipPA(s,b);
   assert.equal(b.task,a.task);
   s.finish(undefined,fix);
   stopped(s.finish(pass()),'ready','plan-pass',1);
@@ -159,7 +165,7 @@ test('待答、轮换编号、暂停及跨会话恢复不会消耗额外次数',
   const d=s.ok('resume',start.task);
   assert.equal(d.autoPlan.id,start.autoPlan.id);
   active(d,'plan',1);
-  s.finish(undefined,fix);
+  s.finish(undefined,{...fix,checkedDecisions:['D1']});
   stopped(s.finish(pass()),'ready','plan-pass',2);
   assert.equal(task(s).decisions.length,1);
 });
