@@ -151,6 +151,20 @@ test('保留同名外部市场、非受管目录和用户额外文件，拒绝�
   assert.equal(fs.readFileSync(extra,'utf8'),'保留');
 });
 
+test('安装允许同一目录的路径别名，拒绝实际不同的市场目录',ctx=>{
+  const home=temp(ctx),cli=simulated(home),files=packageFiles();
+  const alias=path.join(home,'alias');
+  fs.symlinkSync(home,alias,'junction');
+  const alternate=(...args)=>{
+    const result=cli(...args);
+    if(result.installedRoot)result.installedRoot=path.toNamespacedPath(path.join(alias,'kn-workflow-kit'));
+    return result;
+  };
+  assert.match(manage(home,alternate,'install',files),/9\/9/);
+  assert.throws(()=>manage(home,()=>({marketplaces:[{name:'kn-local',root:home}]}),'uninstall',files),/其他 kn-local/);
+  assert.match(manage(home,cli,'status'),/9\/9/);
+});
+
 test('首次激活失败会清理本次创建的市场，允许重新安装',ctx=>{
   const home=temp(ctx),cli=simulated(home),files=packageFiles();
   const fail=(...args)=>{

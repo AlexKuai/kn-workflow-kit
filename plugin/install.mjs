@@ -14,7 +14,14 @@ const marketplace=JSON.stringify({name,interface:{displayName:'KN 本地插件'}
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
 const exists=file=>fs.lstatSync(file,{throwIfNoEntry:false})!==undefined;
-const same=(a,b)=>path.relative(fs.realpathSync(a),fs.realpathSync(b))==='';
+// Windows 临时目录可能使用 8.3 别名或扩展路径。核对目录本身，避免比较路径拼写。
+function same(a,b){
+  const left=fs.statSync(a,{bigint:true});
+  const right=fs.statSync(b,{bigint:true});
+  if(!left.isDirectory() || !right.isDirectory())return false;
+  if(left.ino && right.ino)return left.dev===right.dev && left.ino===right.ino;
+  return path.relative(fs.realpathSync.native(a),fs.realpathSync.native(b))==='';
+}
 const ensure=(condition,message)=>{if(!condition)throw Error(message);};
 const pluginDir=root=>path.join(root,'plugins','kn');
 function versionNumber(version){
@@ -150,7 +157,8 @@ export function manage(home,cli,action,files){
     switched=true;
     if(!info){
       const market=cli('marketplace','add',root);
-      ensure(market.marketplaceName===name && same(market.installedRoot,root),'本地市场注册失败');
+      ensure(market.marketplaceName===name && same(market.installedRoot,root),
+        '本地市场注册结果不符 '+market.marketplaceName+' '+market.installedRoot+'，预期 '+root);
       registered=true;
     }
     const installedPath=activate(cli,root,version);
