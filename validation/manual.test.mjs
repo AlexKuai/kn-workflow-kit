@@ -94,6 +94,7 @@ const scenarios=new Map([...manual.matchAll(/<!-- 场景 (\w+) -->\n```text\n([\
 // Each step independently specifies the expected result. ! means refusal without changes.
 const cases={
   automatic:['planned','plan-pass','coded'],
+  stall:['planned','plan-pass','coded'],
   quick:['planned','plan-pass','coded','code-pass','done'],
   invalid:['!','!','planned','!','!','planned'],
   skip:['planned','coded','planned','coded','code-pass','done'],
@@ -155,11 +156,18 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
       assert.equal(result.operation.action,'review-plan');
       result=finish(report([issue('P1')]));
       assert.equal(result.operation.action,'plan');
-      result=finish(undefined,{handled:{F1:'改用精确整数运算'}});
+      result=finish(undefined,{handled:{F1:'改用精确整数运算'},revisions:{F1:{kind:'technical'}}});
       plan++;
       assert.equal(result.operation.action,'review-plan');
+      if(name==='stall'){
+        result=finish(report([{...issue('P1'),id:'F1'}]));
+        assert.equal(result.autoPlan.advisor.status,'pending');
+        ok('advisor',result.operation.id,'unavailable','没有独立线程');
+        result=finish(undefined,{handled:{F1:'改用逐位运算'},revisions:{F1:{kind:'equivalent'}}});
+        plan++;
+      }
       result=finish(report([],{resolved:{F1:'已覆盖精度边界'}}));
-      assert.equal(result.autoPlan.reviews,2);
+      assert.equal(result.autoPlan.reviews,name==='stall'?3:2);
       assert.equal(result.autoPlan.reason,'ready');
     } else if(command.startsWith('review-')){
       result=finish(reviewInput(name,outcome,i));

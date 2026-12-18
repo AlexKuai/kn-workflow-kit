@@ -87,7 +87,7 @@ test('首次全审，跨未评版本聚焦章节，保留删除和新增，补�
 
 test('规划阻塞须引用约束、可达条件和实现前必须解决的原因',ctx=>{
   const s=setup(ctx),r=s.start();
-  for(const changes of [{refs:['C8']},{refs:[]},{trigger:''},{beforeCode:' '}]){
+  for(const changes of [{refs:['C8']},{refs:[]},{trigger:''},{beforeCode:' '},{requiredProperty:' '},{requiredProperty:undefined}]){
     r.final({PR1:{findings:[{...blocker,...changes}]}},true);
   }
   const result=r.finish({PR1:{findings:[blocker]}});
@@ -197,12 +197,15 @@ test('已关闭根因重复不新建，衍生保留关联，真实回归经独�
   assert.equal(dup.lastReview.convergence.duplicates,1);
   const advice=s.start().finish({PR3:{findings:[{...issue(),key:'corner',...rel,relation:'derived'}]}});
   assert.equal(advice.issues[0].related,'F1');
+  s.plan(planText+'\n修订后撤销了约束');
   const reopened=s.start().finish({PR1:{resolved:{F2:'已覆盖'}},
     PR3:{findings:[{...blocker,...rel,reason:'最新规则撤销了修正',relation:'regression'}]}},
     {F1:{choice:'PR3',evidence:'重新复算确实复现'}});
   assert.equal(reopened.state,'plan-blocked');
   assert.equal(reopened.issues[0].id,'F1');
   assert.equal(reopened.lastReview.convergence.reopened,1);
+  assert.equal(reopened.lastReview.convergence.stall.kind,'regression');
+  assert.equal(s.ok('auto-plan').autoPlan.advisor.status,'pending');
 });
 
 test('同轮缺口不消耗连续版本，未完成与更换会话都不能成为可靠的新基线',ctx=>{

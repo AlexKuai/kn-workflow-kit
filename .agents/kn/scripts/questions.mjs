@@ -11,7 +11,7 @@ export function requireAnswered(op) {
   check(!pendingQuestion(op),'仍有待答问题，请先取得用户实际回答');
 }
 
-export function ask(op, args, at) {
+export function ask(op, args, at, issues) {
   requireAnswered(op);
   let roles;
   if(args[0]?.startsWith('--roles=')){
@@ -28,7 +28,7 @@ export function ask(op, args, at) {
   check(hasText(title) && options.length>=2 && options.length<=3 &&
     options.every(hasText) && new Set(options).size===options.length,
     '请提供问题及 2–3 个不同的选项，推荐项放在第一位');
-  const question = {id:randomUUID(),title,options,recommended:1,...(roles?{roles}:{})};
+  const question = {id:randomUUID(),title,options,...(issues?{issues}:{}),recommended:1,...(roles?{roles}:{})};
   const lines = options.map((s,i)=> (i+1)+'. '+s+(i===0?' ⭐ 推荐':''));
   const note = [title,...lines].join('\n');
   op.notes.push({at,note,question});
@@ -57,7 +57,7 @@ export function answer(t, args, at) {
     check(selected,'选项编号超出范围，请明确选择或用文字说明');
     value = selected;
   }
-  const reply = {id,raw,value,...(q.roles?{roles:q.roles}:{})};
+  const reply = {id,raw,value,...(q.issues?{issues:q.issues,decision:'D'+(t.decisions.length+1)}:{}),...(q.roles?{roles:q.roles}:{})};
   const note = q.title+'\n用户确认：'+value;
   t.op.notes.push({at,note,answer:reply});
   t.decisions.push(note);

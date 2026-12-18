@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {advisorStep,invalidateAdvisor,revisionQuestion,validateRevision} from './advisor.mjs';
 import {beginAuto,advanceAuto} from './auto-plan.mjs';
 import {recordConvergence} from './convergence.mjs';
 import {implementation,checkArchive} from './verification.mjs';
@@ -193,6 +194,7 @@ function finish(t) {
   const action = op.action;
   check(!invalidPlan(t,env),'规划发生变化，请先恢复并明确重建依据');
   check(action === 'code' || env.current.digest === op.base,'评审或规划期间工作区发生变化，请检查归属并重新开始');
+  if(action==='plan')validateRevision(t,data);
   if (data.decisions !== undefined) {
     check(Array.isArray(data.decisions) && data.decisions.every(hasText),'decisions 必须是字符串数组');
     t.decisions.push(...data.decisions);
@@ -273,6 +275,14 @@ function stop(t,action) {
 
 function run() {
   const t = mine();
+  if(cmd==='advisor'){
+    const op=currentOp(t),env=inspect(t);
+    check(!invalidPlan(t,env) && env.current.digest===op.base,'顾问分析依据变化，请先恢复或重启');
+    const stage=args[1];
+    advisorStep(t,stage,stage==='unavailable'?args.slice(2).join(' ').trim():read(safePath(dirOf(t),op.payload)));
+    save(t,'advisor',{id:op.id,stage,advisor:t.autoPlan.advisor});
+    return result(t);
+  }
   if(cmd==='panel'){
     const op=currentOp(t);
     const env=inspect(t);
@@ -283,7 +293,9 @@ function run() {
   }
   if (cmd === 'ask' || cmd === 'answer') {
     const op = currentOp(t);
-    const extra = cmd === 'ask' ? {delivery:ask(op,args.slice(1),now())} :
+    const questionArgs=args.slice(1);
+    const issues=cmd==='ask'?revisionQuestion(t,questionArgs):undefined;
+    const extra = cmd === 'ask' ? {delivery:ask(op,questionArgs,now(),issues)} :
       {answer:answer(t,args.slice(1),now())};
     if(cmd==='answer' && op.panel){
       op.panel.scope['D'+t.decisions.length]=t.decisions.at(-1);
@@ -303,6 +315,7 @@ function run() {
     const snap=env.current;
     check(snap.digest === t.head || process.env.KN_ACCEPT_CHANGES === snap.digest,
       '先确认工作区变化，携带当前 fingerprint 重试');
+    if(snap.digest!==old.base)invalidateAdvisor(t);
     setHead(t,snap);
     openOperation(t,old.action,old.input,snap);
     if(old.action.startsWith('review-'))startPanel(t,env.changes);

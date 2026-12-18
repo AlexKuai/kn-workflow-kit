@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 
 const source=fileURLToPath(new URL('../.agents',import.meta.url));
-const issue=(level='P3')=>({level,refs:['R1'],trigger:'可达输入',beforeCode:'存在互斥要求，需先确定语义',location:'a.js:1',evidence:'actual',impact:'effect',fix:'suggested change'});
+const issue=(level='P3')=>({level,requiredProperty:'必须保留完整精度',refs:['R1'],trigger:'可达输入',beforeCode:'存在互斥要求，需先确定语义',location:'a.js:1',evidence:'actual',impact:'effect',fix:'suggested change'});
 const main={model:'test',effort:'high',source:'fixture'};
 function report(findings=[],other={}) {
   return {agent:randomUUID(),independent:true,coverage:'task',complete:true,findings,...other};

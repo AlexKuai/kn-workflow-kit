@@ -1,17 +1,21 @@
+import {requestAdvisor} from './advisor.mjs';
 import {randomUUID} from 'node:crypto';
 import {check,hasText,inCode} from './rules.mjs';
 import {validateBaseline} from './convergence.mjs';
 
 // 一次调用的额度与同一需求轮次的连续阻塞趋势分别统计。
 export function beginAuto(t,input,env){
-  const run=t.autoPlan={id:randomUUID(),limit:3,reviews:0,steps:[]};
+  const run=t.autoPlan={id:randomUUID(),contract:2,limit:3,reviews:0,steps:[]};
   if(env.planChanged)run.rebuildFrom=env.changedPlanHash;
   if(hasText(input))return 'plan';
   check(t.plan && !inCode(t) && !env.planChanged,'自动规划需要需求或修订依据');
   const last=t.reviews.at(-1);
   if(t.state==='planned' || !last || last.phase!=='plan' || last.plan!==t.plan ||
       last.gaps?.length || last.outcome==='incomplete')return 'review-plan';
-  if(t.state==='plan-blocked')return 'plan';
+  if(t.state==='plan-blocked'){
+    requestAdvisor(t);
+    return 'plan';
+  }
   if(env.drift || !['plan-pass','plan-advice'].includes(t.state))return 'review-plan';
   // 只复用可核实的已有通过结论，不沿用缺失或被篡改的评审材料。
   try{validateBaseline(t,last);}
@@ -41,5 +45,8 @@ export function advanceAuto(t,action,path){
   if(['pass','advice'].includes(last.outcome) && last.convergence?.ready)run.reason='ready';
   else if(last.outcome!=='blocked')run.reason='incomplete';
   else if(run.reviews>=run.limit)run.reason='limit';
-  else return 'plan';
+  else {
+    requestAdvisor(t);
+    return 'plan';
+  }
 }

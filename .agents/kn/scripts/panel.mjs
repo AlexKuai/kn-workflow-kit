@@ -27,7 +27,10 @@ export function startPanel(t,changes,legacy=false){
     (phase==='code' && i.level!=='P3')));
   const old=pending.map(i=>i.id);
   t.op.panel={roles:roles[phase],members:{},scope,old,folder:'evidence/'+t.op.id};
-  if(phase==='plan')t.op.panel.planning=planningScope(t,body);
+  if(phase==='plan'){
+    t.op.panel.planning=planningScope(t,body);
+    t.op.panel.propertyRequired=true;
+  }
   if(phase==='code'){
     t.op.panel.verificationItems=activeItems(t).map(v=>({...v}));
     const browserIssues=pending.filter(i=>i.browser).map(i=>i.id);
@@ -51,7 +54,7 @@ function assess(p,source,value){
   if(impact.required || assessment.decision!=='not_applicable')requireBrowser(p);
 }
 
-function compatible(configs){
+export function compatible(configs){
   for(const c of configs){
     check(hasText(c?.source),'缺少模型和思考强度来源');
     for(const k of ['model','effort'])check(c[k]===null || hasText(c[k]),'未知模型或强度必须显式填 null');
@@ -95,13 +98,13 @@ function register(t,p,input,row,replace){
   p.members[role]={role,agent,independent,runtime};
 }
 
-function record(t,p,row,stage){
+export function record(t,p,row,stage){
   const path=p.folder+'/'+row.role+'-'+stage+'-'+randomUUID()+'.json';
   const body=JSON.stringify(row,null,2);
   write(pathOf(t,path),body);
   return {path,hash:hash(body)};
 }
-function load(t,ref){
+export function load(t,ref){
   const body=fs.readFileSync(pathOf(t,ref.path));
   check(hash(body)===ref.hash,'评审记录或运行证据发生变化');
   return body;
@@ -334,9 +337,9 @@ export function aggregate(t,data,unavailable){
     if(chosen.f){
       const {level,location,evidence,impact,fix}=chosen.f;
       const browser=list.some(v=>v.f?.browser);
-      const {refs,trigger,beforeCode,related,relation,reason,decision}=chosen.f;
+      const {refs,trigger,beforeCode,requiredProperty,related,relation,reason,decision}=chosen.f;
       const f={key,level,location,evidence,impact,fix,...(browser?{browser}:{}),roles:[...new Set(list.map(v=>v.role))],
-        ...(p.planning?{refs,trigger,beforeCode,related,relation,reason,decision,rootKey:chosen.f.key}:{}),
+        ...(p.planning?{refs,trigger,beforeCode,requiredProperty,related,relation,reason,decision,rootKey:chosen.f.key}:{}),
         ...(p.old.includes(key)?{id:key}:{})};
       if(p.planning && ['duplicate','rejected'].includes(relation)){
         duplicates.push(f);

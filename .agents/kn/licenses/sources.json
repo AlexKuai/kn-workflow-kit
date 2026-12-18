@@ -21,7 +21,9 @@
       "workflows/review.md",
       "scripts/panel.mjs",
       "reviewers/convergence.md",
-      "scripts/convergence.mjs"
+      "scripts/convergence.mjs",
+      "workflows/advisor.md",
+      "scripts/advisor.mjs"
     ],
     "reuseNotes": "licenses/复用对照.md"
   },
@@ -40,7 +42,9 @@
       "workflows/code.md",
       "reviewers/code.md",
       "reviewers/convergence.md",
-      "scripts/verification.mjs"
+      "scripts/verification.mjs",
+      "workflows/advisor.md",
+      "scripts/advisor.mjs"
     ],
     "reuseNotes": "licenses/复用对照.md"
   },
@@ -51,13 +55,17 @@
       "gsd-core/workflows/pause-work.md",
       "gsd-core/workflows/resume-project.md",
       "agents/gsd-plan-checker.md",
-      "gsd-core/workflows/plan-phase.md"
+      "gsd-core/workflows/plan-phase.md",
+      "gsd-core/references/planner-revision.md"
     ],
     "adaptedInto": [
       "workflows/recovery.md",
       "reviewers/plan.md",
       "reviewers/convergence.md",
-      "scripts/convergence.mjs"
+      "scripts/convergence.mjs",
+      "workflows/advisor.md",
+      "scripts/advisor.mjs",
+      "scripts/auto-plan.mjs"
     ],
     "reuseNotes": "licenses/复用对照.md"
   },
@@ -71,14 +79,17 @@
       "bin/gstack-skill-contract",
       "lib/skill-contract.ts",
       "review/references/blocker-gate.md",
-      "plan-eng-review/sections/review-sections.md"
+      "plan-eng-review/sections/review-sections.md",
+      "autoplan/SKILL.md"
     ],
     "adaptedInto": [
       "reviewers/code.md",
       "reviewers/browser.md",
       "scripts/panel.mjs",
       "reviewers/convergence.md",
-      "scripts/convergence.mjs"
+      "scripts/convergence.mjs",
+      "workflows/advisor.md",
+      "scripts/advisor.mjs"
     ],
     "reuseNotes": "licenses/复用对照.md"
   }

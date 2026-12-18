@@ -99,8 +99,36 @@ export function validatePlanFinding(t,p,f){
   if(f.level!=='P3' || f.verification){
     check(Array.isArray(f.refs) && f.refs.some(k=>/^[RD]\d+$/.test(k)) && f.refs.every(k=>hasText(k) && Object.hasOwn(p.scope,k)) &&
       hasText(f.trigger),'规划阻塞或移交的 refs 须含需求 R 或决定 D 并给出具体 trigger');
+    if(f.level!=='P3' && p.propertyRequired)check(hasText(f.requiredProperty),'规划阻塞须说明必须满足的条件 requiredProperty');
     if(f.level!=='P3')check(hasText(f.beforeCode),'请说明为何必须在实现前解决，不能留给实现或测试');
   }
+}
+
+export function rootOf(issues,item){
+  const seen=new Set();
+  while(item.relation==='derived'){
+    if(seen.has(item.id))return;
+    seen.add(item.id);
+    item=issues.find(i=>i.id===item.related);
+    if(!item)return;
+  }
+  return item.id;
+}
+
+// 不用标题相似度猜测关系。当前评审已写入 reviews，尚未写入本次统计。
+export function detectStall(t,roots,regressions){
+  const last=t.reviews.at(-1);
+  if(last.outcome!=='blocked' || last.gaps.length || !roots.length)return;
+  const previous=t.reviews.slice(0,-1).findLast(v=>v.phase==='plan' && v.round===t.round &&
+    !v.gaps?.length && v.outcome!=='incomplete');
+  if(previous?.plan===last.plan)return;
+  if(previous && t.artifacts.some(a=>a.action==='plan' && a.plan>previous.plan && a.scopeChanged))return;
+  const prior=previous?.convergence?.roots??[];
+  let kind;
+  if(regressions.length)kind='regression';
+  else if(previous?.outcome==='blocked' && prior.length && prior.every(id=>roots.includes(id)))
+    kind=roots.length>prior.length?'expanded':'repeat';
+  if(kind)return {kind,previousPlan:previous?.plan,previousRoots:prior,roots,regressions};
 }
 
 export function recordConvergence(t,data,body){
@@ -117,7 +145,9 @@ export function recordConvergence(t,data,body){
     }
   }
   const open=t.issues.filter(i=>i.phase==='plan' && i.status!=='closed' && i.level!=='P3');
-  const currentRoots=[...new Set(open.map(i=>i.relation==='derived'?i.related:i.id))];
+  const currentRoots=[...new Set(open.map(i=>rootOf(t.issues,i)??i.id))];
+  const regressions=r.findings.filter(f=>f.relation==='regression' && f.level!=='P3').map(f=>f.id);
+  const stall=detectStall(t,currentRoots,regressions);
   if(versions.has(t.plan) && !last.gaps.length){
     versions.set(t.plan,open.length);
     roots.set(t.plan,currentRoots);
@@ -133,7 +163,7 @@ export function recordConvergence(t,data,body){
   const prior=t.reviews.slice(0,-1).findLast(v=>v.phase==='plan' && v.round===t.round && v.convergence);
   const summary=last.convergence={
     mode:r.planning.mode,basePlan:r.planning.basePlan,streak:versions.size,stalled:versions.size>=3,
-    blockers:open.length,trend,roots:currentRoots,recurring,...sizes,previousSize:prior?.convergence.characters,
+    blockers:open.length,trend,roots:currentRoots,recurring,stall,...sizes,previousSize:prior?.convergence.characters,
     previousAcceptance:prior?.convergence.acceptance,
     resolved:Object.keys(r.resolved).length,remaining:r.old.filter(id=>!r.resolved[id]).length,
     added:r.findings.filter(f=>!r.old.includes(f.id) && !f.relation).length,
@@ -148,6 +178,9 @@ export function recordConvergence(t,data,body){
     '，回归 '+summary.reopened+'，衍生 '+summary.derived+'，重复或已拒绝 '+summary.duplicates];
   for(const f of r.duplicates)lines.push('- '+f.related+' '+f.reason);
   for(const v of r.transfers)lines.push('- '+v.id+' 移交 '+v.target+' · '+v.trigger+' → '+v.expected);
+  for(const i of open)if(i.requiredProperty)lines.push('- '+i.id+' 必须满足 '+i.requiredProperty+'。可选修复建议 '+i.fix);
+  if(stall)lines.push('提前停滞检测 · '+({repeat:'原根因全部保留',expanded:'原根因未减少且出现新根因',regression:'仲裁确认回归'})[stall.kind]+
+    ' · '+stall.previousRoots.join('、')+' → '+stall.roots.join('、'));
   if(summary.stalled){
     lines.push('','## 连续阻塞分析','各版阻塞数 '+trend.map(x=>'v'+x.plan+' '+(x.count??'历史未记录')).join(' → '),
       '规划字符 '+(summary.previousSize??'未知')+' → '+sizes.characters+
