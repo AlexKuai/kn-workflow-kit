@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {pack} from './npm.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -52,17 +53,37 @@ export function packageFiles(version=config.version){
   return files;
 }
 
-export function build(dir=path.join(root,'dist'),version=config.version){
+function bundle(version){
   const files=packageFiles(version);
   const payload=gzipSync(JSON.stringify(files),{level:9}).toString('base64');
   const digest=createHash('sha256').update(payload).digest('hex');
+  const installer=read('plugin/install.mjs');
+  return isCli=>installer+"\nmain('"+payload+"','"+digest+"','"+version+"',"+isCli+");\n";
+}
+
+function singleFile(dir,version,source){
   const output=path.join(dir,'kn-workflow-kit-'+version+'.mjs');
   fs.mkdirSync(dir,{recursive:true});
-  fs.writeFileSync(output,read('plugin/install.mjs')+"\nmain('"+payload+"','"+digest+"');\n");
+  fs.writeFileSync(output,source);
   return output;
 }
 
+export function build(dir=path.join(root,'dist'),version=config.version){
+  return singleFile(dir,version,bundle(version)(false));
+}
+
+export function buildBundles(dir=path.join(root,'dist'),version=config.version){
+  const source=bundle(version);
+  const file=singleFile(dir,version,source(false));
+  // 离线包只带用户说明，避免仓库徽章和源码相对链接。
+  const readme=read('README.md').split('## 备选安装方式')[0];
+  const guide='# KN Workflow Kit\n\n'+readme.slice(readme.indexOf('## 快速安装'))
+    .replace(/\[([^\]]+)\]\([^)]+\)/g,'$1')+'完整手册路径见 `kn status`。\n';
+  const tarball=pack(dir,version,config.node,source(true),read('LICENSE'),guide);
+  return {file,tarball};
+}
+
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  const file=build();
-  console.log(file,'SHA-256',createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
+  for(const file of Object.values(buildBundles()))
+    console.log(file,'SHA-256',createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
 }

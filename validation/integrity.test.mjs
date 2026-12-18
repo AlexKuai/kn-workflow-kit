@@ -11,7 +11,7 @@ const kn = path.join(agents,'kn');
 const read = file => fs.readFileSync(file,'utf8').replaceAll('\r\n','\n');
 
 test('所有工具包和验证脚本通过 Node.js 语法检查',()=>{
-  for (const dir of [agents,path.join(root,'validation')]) {
+  for (const dir of [agents,path.join(root,'plugin'),path.join(root,'validation')]) {
     for (const file of fs.readdirSync(dir,{recursive:true}).filter(p=>p.endsWith('.mjs'))) {
       execFileSync(process.execPath,['--check',path.join(dir,file)],{windowsHide:true});
     }

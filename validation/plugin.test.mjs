@@ -123,7 +123,7 @@ function simulated(home){
 test('升级后安装缓存损坏时回退并重新验证上一版，随后可重试',ctx=>{
   const home=temp(ctx),cli=simulated(home);
   const v1=packageFiles('1.0.0'),v2=packageFiles('1.1.0');
-  assert.throws(()=>manage(home,cli,'upgrade',v2),/先运行 install/);
+  assert.throws(()=>manage(home,cli,'upgrade',v2),/先运行 kn install/);
   manage(home,cli,'install',v1);
   assert.throws(()=>manage(home,cli,'install',v2),/upgrade/);
   const damaged=(...args)=>{
@@ -132,7 +132,7 @@ test('升级后安装缓存损坏时回退并重新验证上一版，随后可�
     return result;
   };
   assert.throws(()=>manage(home,damaged,'upgrade',v2),/缓存校验失败.*已恢复 1\.0\.0/);
-  assert.match(manage(home,cli,'status'),/1\.0\.0/);
+  assert.match(manage(home,cli,'status',v2),/1\.0\.0.*kn upgrade/);
   assert.match(manage(home,cli,'upgrade',v2),/1\.1\.0/);
   assert.throws(()=>manage(home,cli,'install',v1),/拒绝降级/);
 });
@@ -162,7 +162,7 @@ test('安装允许同一目录的路径别名，拒绝实际不同的市场目�
   };
   assert.match(manage(home,alternate,'install',files),/9\/9/);
   assert.throws(()=>manage(home,()=>({marketplaces:[{name:'kn-local',root:home}]}),'uninstall',files),/其他 kn-local/);
-  assert.match(manage(home,cli,'status'),/9\/9/);
+  assert.match(manage(home,cli,'status',files),/9\/9/);
 });
 
 test('首次激活失败会清理本次创建的市场，允许重新安装',ctx=>{
@@ -172,6 +172,6 @@ test('首次激活失败会清理本次创建的市场，允许重新安装',ctx
     return cli(...args);
   };
   assert.throws(()=>manage(home,fail,'install',files),/无法启用/);
-  assert.match(manage(home,cli,'status'),/未安装/);
+  assert.match(manage(home,cli,'status',files),/未安装/);
   assert.match(manage(home,cli,'install',files),/9\/9/);
 });

@@ -45,14 +45,17 @@ function executable(){
 
 function client(home){
   const [exe,...prefix]=executable();
-  return (...args)=>{
-    const result=spawnSync(exe,[...prefix,'plugin',...args,'--json'],{
+  function invoke(args){
+    const result=spawnSync(exe,[...prefix,...args],{
       env:{...process.env,CODEX_HOME:home},cwd:home,windowsHide:true,encoding:'utf8',timeout:60000
     });
     ensure(result.status===0,'Codex 命令失败，请检查 CLI 的 plugin 支持与权限。'+
       (result.error?.message||result.stderr||result.stdout).trim().slice(-800));
-    return JSON.parse(result.stdout);
-  };
+    return result.stdout.trim();
+  }
+  const cli=(...args)=>JSON.parse(invoke(['plugin',...args,'--json']));
+  cli.version=()=>invoke(['--version']);
+  return cli;
 }
 
 function write(file,body){
@@ -111,16 +114,29 @@ function activate(cli,root,version){
   return result.installedPath;
 }
 
-export function manage(home,cli,action,files){
+function compare(a,b){
+  const x=versionNumber(a),y=versionNumber(b);
+  const index=x.findIndex((part,i)=>part!==y[i]);
+  return index<0 ? 0 : x[index]>y[index] ? 1 : -1;
+}
+
+export function manage(home,cli,action,files,command='kn'){
   const root=path.join(home,'kn-workflow-kit');
   const previous=root+'.previous';
   const info=owner(root);
   const matches=cli('marketplace','list').marketplaces.filter(m=>m.name===name);
   ensure(matches.length===0 || (matches.length===1 && info && same(matches[0].root,root)),
     '已有其他 kn-local 市场，拒绝覆盖');
-  if(action==='status' && info)return verify(cli,root,info);
+  const {version}=JSON.parse(files['.codex-plugin/plugin.json']);
+  if(action==='status' && info){
+    const current=verify(cli,root,info);
+    const diff=compare(version,info.version);
+    const suggestion=diff>0?'插件版本较旧，请执行 '+command+' upgrade':
+      diff<0?'插件版本较新，请换用相同或更高版本的管理工具':'版本一致';
+    return current+'\n插件版本 '+info.version+' · '+suggestion;
+  }
   ensure(!exists(previous),'发现上一次安装的备份，请先检查 '+previous);
-  if(action==='status')return 'KN Workflow Kit · 未安装';
+  if(action==='status')return 'KN Workflow Kit · 未安装，请执行 '+command+' install';
   if(action==='uninstall'){
     if(!info)return 'KN Workflow Kit · 未安装';
     if(matches.length){
@@ -131,17 +147,15 @@ export function manage(home,cli,action,files){
     return 'KN 已卸载，各项目 .kn 保留';
   }
   ensure(action==='install'||action==='upgrade','未知命令');
-  const {version}=JSON.parse(files['.codex-plugin/plugin.json']);
-  const target=versionNumber(version);
+  versionNumber(version);
   if(info){
-    const prior=versionNumber(info.version);
-    const change=target.findIndex((part,i)=>part!==prior[i]);
-    ensure(change<0 || target[change]>prior[change],'拒绝降级，当前版本 '+info.version);
+    const diff=compare(version,info.version);
+    ensure(diff>=0,'拒绝降级，当前版本 '+info.version);
     const status=verify(cli,root,info);
-    if(change<0)return status;
-    ensure(action==='upgrade','已经安装，请运行 upgrade');
+    if(diff===0)return status;
+    ensure(action==='upgrade','已经安装，请运行 '+command+' upgrade');
     ensure(list(cli).enabled,'插件已停用，请先在 Codex 中启用后再升级');
-  }else ensure(action==='install','尚未安装，请先运行 install');
+  }else ensure(action==='install','尚未安装，请先运行 '+command+' install');
 
   const stage=fs.mkdtempSync(path.join(home,'kn-stage-'));
   let moved=false,switched=false,registered=false,status;
@@ -192,12 +206,24 @@ export function manage(home,cli,action,files){
   return status+'\n请在项目根目录开启新的 Codex 会话，发送 $kn:status';
 }
 
-function main(payload,checksum){
+function main(payload,checksum,version,isCli){
   try{
     const [action,...extra]=process.argv.slice(2);
-    const usage='node '+path.basename(process.argv[1])+' install | upgrade | status | uninstall | --help';
-    if(!action || action==='--help')return console.log(usage);
-    ensure(!extra.length && ['install','upgrade','status','uninstall'].includes(action),usage);
+    const command=isCli?'kn':'node '+path.basename(process.argv[1]);
+    const usage='用法 '+command+' install | upgrade | status | uninstall | --version | --help';
+    ensure(!extra.length,usage);
+    if(!action || action==='--help')return console.log([
+      'KN Workflow Kit '+version,usage,
+      'install    注册并安装当前用户的 Codex 插件',
+      'upgrade    使用此工具内置的版本升级插件',
+      'status     核对插件版本、状态、技能文件及手册位置',
+      'uninstall  移除插件，保留各项目 .kn',
+      '--version  显示管理工具版本',
+      '--help     显示帮助',
+      ...(isCli?['完整卸载请先执行 kn uninstall，再执行 npm uninstall -g --offline kn-workflow-kit。']:[])
+    ].join('\n'));
+    if(action==='--version')return console.log(version);
+    ensure(['install','upgrade','status','uninstall'].includes(action),usage);
     ensure(Number(process.versions.node.split('.')[0])>=22,'需要 Node.js 22+');
     ensure(sha(payload)===checksum,'安装包完整性校验失败');
     const files=JSON.parse(gunzipSync(Buffer.from(payload,'base64')));
@@ -206,7 +232,14 @@ function main(payload,checksum){
     const lock=path.join(home,'.kn-install.lock');
     ensure(!exists(lock),'安装器正在运行，请检查 '+lock);
     fs.mkdirSync(lock,{mode:0o700});
-    try{console.log(manage(home,client(home),action,files));}
+    try{
+      const cli=client(home);
+      if(action==='status'){
+        console.log((isCli?'KN CLI ':'KN 单文件安装器 ')+version);
+        console.log('Codex CLI '+cli.version());
+      }
+      console.log(manage(home,cli,action,files,command));
+    }
     finally{fs.rmdirSync(lock);}
   }catch(error){
     console.error(error.message);
