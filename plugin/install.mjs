@@ -1,10 +1,11 @@
-// 离线安装器只调用本机 Codex 的本地市场命令。构建器在文件末尾追加压缩资源。
+// 离线安装器调用本机 Codex 管理插件并验证技能发现。构建器在文件末尾追加压缩资源。
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
-import {spawnSync} from 'node:child_process';
+import {createInterface} from 'node:readline';
+import {spawn,spawnSync} from 'node:child_process';
 
 const name='kn-local',id='kn@kn-local',receipt='.kn-install.json';
 const catalog='.agents/plugins/marketplace.json';
@@ -15,10 +16,10 @@ const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
 const exists=file=>fs.lstatSync(file,{throwIfNoEntry:false})!==undefined;
 // Windows 临时目录可能使用 8.3 别名或扩展路径。核对目录本身，避免比较路径拼写。
-function same(a,b){
+function same(a,b,kind='isDirectory'){
   const left=fs.statSync(a,{bigint:true});
   const right=fs.statSync(b,{bigint:true});
-  if(!left.isDirectory() || !right.isDirectory())return false;
+  if(!left[kind]() || !right[kind]())return false;
   if(left.ino && right.ino)return left.dev===right.dev && left.ino===right.ino;
   return path.relative(fs.realpathSync.native(a),fs.realpathSync.native(b))==='';
 }
@@ -55,7 +56,93 @@ function client(home){
   }
   const cli=(...args)=>JSON.parse(invoke(['plugin',...args,'--json']));
   cli.version=()=>invoke(['--version']);
+  cli.skills=cwd=>querySkills([exe,...prefix],home,cwd);
   return cli;
+}
+
+// 只走本机 stdio 的初始化和技能列表协议，不启动会话或推理。
+export async function querySkills([exe,...args],home,cwd,timeout=25000){
+  const child=spawn(exe,[...args,'app-server','--listen','stdio://'],{
+    cwd,env:{...process.env,CODEX_HOME:home},windowsHide:true,stdio:['pipe','pipe','ignore']
+  });
+  const closed=new Promise(resolve=>child.once('close',resolve));
+  const lines=createInterface({input:child.stdout});
+  let timer;
+  try{
+    return await new Promise((resolve,reject)=>{
+      const fail=reason=>reject(Error('Codex app-server '+reason));
+      const send=msg=>child.stdin.write(JSON.stringify(msg)+'\n');
+      timer=setTimeout(()=>fail('技能发现超时'),timeout);
+      child.once('error',err=>fail('启动失败 '+err.message));
+      child.stdin.on('error',()=>fail('连接关闭'));
+      lines.on('error',()=>fail('响应读取失败'));
+      child.once('exit',code=>fail('提前退出，退出码 '+code));
+      let initialized=false;
+      lines.on('line',line=>{
+        let msg;
+        try{msg=JSON.parse(line);}catch{return fail('响应不是有效 JSON');}
+        if(msg?.id!==(initialized?2:1))return;
+        if(msg.error)return fail(initialized?'技能查询失败':'初始化失败');
+        if(!initialized){
+          if(!msg.result)return fail('初始化响应异常');
+          initialized=true;
+          send({method:'initialized'});
+          send({method:'skills/list',id:2,params:{cwds:[cwd],forceReload:true}});
+          return;
+        }
+        const data=msg.result?.data?.[0];
+        if(!Array.isArray(data?.skills))return fail('技能列表响应异常');
+        resolve(data);
+      });
+      send({method:'initialize',id:1,params:{clientInfo:{name:'kn-discovery',version:'1.0.0'}}});
+    });
+  }finally{
+    clearTimeout(timer);
+    lines.close();
+    child.stdin.end();
+    // 先关闭标准输入，让 CLI 包装器和原生进程均有机会退出。
+    const stop=setTimeout(()=>child.kill('SIGKILL'),500);
+    await closed;
+    clearTimeout(stop);
+  }
+}
+
+async function setupReport(cli,before,info,files,command,warning=''){
+  const changed=before?.version!==info.version;
+  const result=!before?'安装成功':changed?'升级成功':'验证通过';
+  const action=!before?'首次安装':changed?'自动升级 '+before.version+' → '+info.version:'版本一致，无需更新';
+  const report=[
+    '执行操作  '+action,
+    '插件版本  '+info.version+' · 版本一致',
+    '插件注册正常 · 已启用 · 安装文件完整 · 技能文件 9/9',
+    '手册 '+path.join(info.installedPath,'kn','用户手册.md')
+  ];
+  if(warning)report.push(warning);
+  let cwd;
+  try{
+    cwd=fs.mkdtempSync(path.join(os.tmpdir(),'kn-check-'));
+    const {skills}=await cli.skills(cwd);
+    const found=skills.filter(s=>s.name?.startsWith('kn:'));
+    const expected=Object.keys(files).filter(f=>/^skills\/[^/]+\/SKILL\.md$/.test(f));
+    for(const file of expected){
+      const name='kn:'+file.split('/')[1];
+      const matches=found.filter(s=>s.name===name);
+      ensure(matches.length===1,name+(matches.length?' 存在重复来源':' 未发现'));
+      const skill=matches[0];
+      ensure(skill.enabled===true,name+' 已停用');
+      ensure(skill.scope==='user' && same(skill.path,path.join(info.installedPath,file),'isFile'),
+        name+' 来源异常');
+    }
+    ensure(found.length===9 && expected.length===9,'KN 技能数量异常');
+  }catch(error){
+    const state=before && changed?'已升级':'已安装';
+    throw Error([...report,'插件'+state+'，Codex 技能发现未通过。'+error.message,
+      '保留已安装的插件。请检查 Codex CLI 版本、技能启用状态和来源，再运行 '+command+' setup'].join('\n'));
+  }finally{
+    if(cwd)fs.rmSync(cwd,{recursive:true,force:true,maxRetries:4});
+  }
+  return [...report,'Codex 技能发现 9/9','最终结果  '+result,
+    '请在项目根目录开启新的 Codex 会话，发送 $kn:status。桌面端请先重启。'].join('\n');
 }
 
 function write(file,body){
@@ -99,7 +186,7 @@ function verify(cli,root,info,requireEnabled=false){
   ensure(item?.installed && item.version===info.version && item.source?.source==='local' &&
     same(item.source.path,pluginDir(root)),
     'Codex 安装记录与本地版本不一致');
-  if(requireEnabled)ensure(item.enabled,'插件未启用，请检查 Codex 插件管理策略');
+  if(requireEnabled)ensure(item.enabled,'插件未启用，请在 Codex 中检查启用状态和插件管理策略');
   const hashes=tree(info.installedPath);
   const source=tree(pluginDir(root));
   ensure(Object.entries(source).every(([file,hash])=>hashes[file]===hash),'插件缓存校验失败');
@@ -146,19 +233,21 @@ export function manage(home,cli,action,files,command='kn'){
     fs.rmSync(root,{recursive:true});
     return 'KN 已卸载，各项目 .kn 保留';
   }
-  ensure(action==='install'||action==='upgrade','未知命令');
+  const automatic=action==='setup';
+  ensure(automatic||action==='install'||action==='upgrade','未知命令');
+  if(automatic && info)ensure(matches.length===1,'本地市场注册缺失，请核对 Codex 安装记录');
   versionNumber(version);
   if(info){
     const diff=compare(version,info.version);
-    ensure(diff>=0,'拒绝降级，当前版本 '+info.version);
-    const status=verify(cli,root,info);
-    if(diff===0)return status;
-    ensure(action==='upgrade','已经安装，请运行 '+command+' upgrade');
-    ensure(list(cli).enabled,'插件已停用，请先在 Codex 中启用后再升级');
-  }else ensure(action==='install','尚未安装，请先运行 '+command+' install');
+    ensure(diff>=0,'拒绝降级，当前版本 '+info.version+'，请换用相同或更高版本的管理工具');
+    const status=verify(cli,root,info,automatic);
+    if(diff===0)return automatic?setupReport(cli,info,info,files,command):status;
+    ensure(automatic||action==='upgrade','已经安装，请运行 '+command+' upgrade');
+    if(!automatic)ensure(list(cli).enabled,'插件已停用，请先在 Codex 中启用后再升级');
+  }else ensure(automatic||action==='install','尚未安装，请先运行 '+command+' install');
 
   const stage=fs.mkdtempSync(path.join(home,'kn-stage-'));
-  let moved=false,switched=false,registered=false,status;
+  let moved=false,switched=false,registered=false,status,next;
   try{
     write(path.join(stage,catalog),marketplace);
     for(const [file,body] of Object.entries(files)){
@@ -176,7 +265,7 @@ export function manage(home,cli,action,files,command='kn'){
       registered=true;
     }
     const installedPath=activate(cli,root,version);
-    const next={id,version,digest:hash,installedPath};
+    next={id,version,digest:hash,installedPath};
     status=verify(cli,root,next,true);
     write(path.join(root,receipt),JSON.stringify(next));
   }catch(error){
@@ -199,21 +288,26 @@ export function manage(home,cli,action,files,command='kn'){
     fs.rmSync(stage,{recursive:true,force:true,maxRetries:3});
   }
   // 新版本已经校验并提交，清理旧备份失败时不得恢复一份残缺的备份。
+  let warning='';
   if(moved){
     try{fs.rmSync(previous,{recursive:true,maxRetries:3});}
-    catch{return status+'\n升级已完成，旧备份未清理，请检查 '+previous;}
+    catch{warning='升级已完成，旧备份未清理，请检查 '+previous;}
   }
+  // 原生发现只验证已提交的安装。超时或发现失败时保留插件供重试。
+  if(automatic)return setupReport(cli,info,next,files,command,warning);
+  if(warning)return status+'\n'+warning;
   return status+'\n请在项目根目录开启新的 Codex 会话，发送 $kn:status';
 }
 
-function main(payload,checksum,version,isCli){
+async function main(payload,checksum,version,isCli){
+  const [action,...extra]=process.argv.slice(2);
+  const command=isCli?'kn':'node '+path.basename(process.argv[1]);
   try{
-    const [action,...extra]=process.argv.slice(2);
-    const command=isCli?'kn':'node '+path.basename(process.argv[1]);
-    const usage='用法 '+command+' install | upgrade | status | uninstall | --version | --help';
+    const usage='用法 '+command+' setup | install | upgrade | status | uninstall | --version | --help';
     ensure(!extra.length,usage);
     if(!action || action==='--help')return console.log([
       'KN Workflow Kit '+version,usage,
+      'setup      自动安装、升级或验证插件及 Codex 技能发现（推荐）',
       'install    注册并安装当前用户的 Codex 插件',
       'upgrade    使用此工具内置的版本升级插件',
       'status     核对插件版本、状态、技能文件及手册位置',
@@ -223,10 +317,15 @@ function main(payload,checksum,version,isCli){
       ...(isCli?['完整卸载请先执行 kn uninstall，再执行 npm uninstall -g --offline kn-workflow-kit。']:[])
     ].join('\n'));
     if(action==='--version')return console.log(version);
-    ensure(['install','upgrade','status','uninstall'].includes(action),usage);
+    ensure(['setup','install','upgrade','status','uninstall'].includes(action),usage);
     ensure(Number(process.versions.node.split('.')[0])>=22,'需要 Node.js 22+');
     ensure(sha(payload)===checksum,'安装包完整性校验失败');
     const files=JSON.parse(gunzipSync(Buffer.from(payload,'base64')));
+    if(action==='setup'){
+      ensure(JSON.parse(files['.codex-plugin/plugin.json']).version===version &&
+        JSON.parse(files['kn/version.json']).version===version,
+        '安装器与插件版本不一致，请重新构建或取得可信安装包');
+    }
     const home=path.resolve(process.env.CODEX_HOME||path.join(os.homedir(),'.codex'));
     fs.mkdirSync(home,{recursive:true,mode:0o700});
     const lock=path.join(home,'.kn-install.lock');
@@ -234,15 +333,16 @@ function main(payload,checksum,version,isCli){
     fs.mkdirSync(lock,{mode:0o700});
     try{
       const cli=client(home);
-      if(action==='status'){
+      if(action==='status'||action==='setup'){
         console.log((isCli?'KN CLI ':'KN 单文件安装器 ')+version);
         console.log('Codex CLI '+cli.version());
       }
-      console.log(manage(home,cli,action,files,command));
+      console.log(await manage(home,cli,action,files,command));
     }
     finally{fs.rmdirSync(lock);}
   }catch(error){
     console.error(error.message);
+    if(action==='setup')console.error('最终结果  未通过。请按提示排查，可运行 '+command+' status 核对安装状态。');
     process.exitCode=1;
   }
 }

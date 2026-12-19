@@ -50,7 +50,7 @@ test('离线单文件可复现，损坏的资源在写入前拒绝',ctx=>{
   assert.equal(fs.readFileSync(build(tmp),'utf8'),source);
   const home=path.join(tmp,'home');
   const cli=arg=>spawnSync(process.execPath,[file,arg],{cwd:tmp,encoding:'utf8',env:{...process.env,CODEX_HOME:home,PATH:''}});
-  assert.match(cli('--help').stdout,/install.*upgrade.*status.*uninstall/);
+  assert.match(cli('--help').stdout,/setup.*install.*upgrade.*status.*uninstall/);
   assert.equal(cli('wrong').status,1);
   fs.writeFileSync(file,source.replace("main('","main('X"));
   assert.match(cli('install').stderr,/完整性/);
@@ -178,4 +178,137 @@ test('首次激活失败会清理本次创建的市场，允许重新安装',ctx
   assert.throws(()=>manage(home,fail,'install',files),/无法启用/);
   assert.match(manage(home,cli,'status',files),/未安装/);
   assert.match(manage(home,cli,'install',files),/9\/9/);
+});
+
+function setupFixture(ctx){
+  const home=temp(ctx),base=simulated(home),calls=[];
+  const cli=(...args)=>{
+    calls.push(args.join(' '));
+    return base(...args);
+  };
+  const installed=()=>base('list').installed[0];
+  const skills=()=>names.map(n=>({name:'kn:'+n,scope:'user',enabled:true,
+    path:path.join(installed().installedPath,'skills',n,'SKILL.md')}));
+  cli.skills=async cwd=>{
+    assert.deepEqual(fs.readdirSync(cwd),[]);
+    return {skills:skills()};
+  };
+  const run=async (files=packageFiles('2.0.0'),command)=>manage(home,cli,'setup',files,command);
+  return {home,cli,calls,installed,skills,run};
+}
+
+test('setup 首装、同版只查、升级与拒绝降级，保留手动命令',async ctx=>{
+  const {home,cli,calls,run,installed}=setupFixture(ctx);
+  const files=packageFiles('2.0.0'),next=packageFiles('2.0.1');
+  const result=await run();
+  for(const msg of ['首次安装','版本一致','已启用','技能文件 9/9','Codex 技能发现 9/9','安装成功','$kn:status']){
+    assert.ok(result.includes(msg),msg);
+  }
+  const before=installed();
+  calls.length=0;
+  assert.match(await run(),/无需更新[\s\S]*验证通过/);
+  assert.ok(calls.every(c=>c.startsWith('list') || c==='marketplace list'));
+  assert.equal(installed(),before);
+  assert.throws(()=>manage(home,cli,'install',next),/kn upgrade/);
+  assert.match(await run(next),/2\.0\.0 → 2\.0\.1[\s\S]*升级成功/);
+  await assert.rejects(run(files),/拒绝降级.*2\.0\.1/);
+  assert.equal(installed().version,'2.0.1');
+  assert.match(manage(home,cli,'status',next),/版本一致/);
+});
+
+test('setup 不覆盖停用、非受管、残留备份、记录不符或缓存损坏的插件',async ctx=>{
+  const {home,run,installed}=setupFixture(ctx);
+  const dir=path.join(home,'kn-workflow-kit');
+  fs.mkdirSync(dir);
+  await assert.rejects(run(),/不属于/);
+  fs.rmdirSync(dir);
+  fs.mkdirSync(dir+'.previous');
+  await assert.rejects(run(),/备份/);
+  fs.rmdirSync(dir+'.previous');
+  const foreign=()=>({marketplaces:[{name:'kn-local',root:home}]});
+  assert.throws(()=>manage(home,foreign,'setup',packageFiles()),/其他 kn-local/);
+  await run();
+  const item=installed();
+  item.enabled=false;
+  await assert.rejects(run(),/未启用|已停用/);
+  await assert.rejects(run(packageFiles('2.0.1')),/未启用|已停用/);
+  assert.equal(installed().enabled,false);
+  item.enabled=true;
+  item.version='1.0.0';
+  await assert.rejects(run(),/记录/);
+  item.version='2.0.0';
+  fs.appendFileSync(path.join(item.installedPath,'skills/plan/SKILL.md'),'损坏');
+  await assert.rejects(run(),/缓存校验失败/);
+  assert.equal(installed(),item);
+});
+
+test('setup 验证失败保留已安装版本，修复发现问题后可直接重试',async ctx=>{
+  const {cli,run,skills,installed}=setupFixture(ctx);
+  const good=cli.skills;
+  let folder;
+  cli.skills=async cwd=>{folder=cwd;throw Error('发现超时');};
+  await assert.rejects(run(),/已安装[\s\S]*发现超时[\s\S]*kn setup/);
+  assert.ok(!fs.existsSync(folder));
+  const old=installed();
+  const invalid=[
+    rows=>rows.slice(1),
+    rows=>[{...rows[0],enabled:false},...rows.slice(1)],
+    rows=>[{...rows[0],scope:'repo'},...rows.slice(1)],
+    rows=>[{...rows[0],path:rows[1].path},...rows.slice(1)],
+    rows=>[rows[1],...rows.slice(1)]
+  ];
+  for(const modify of invalid){
+    cli.skills=async()=>({skills:modify(skills())});
+    await assert.rejects(run(undefined,'node kn-workflow-kit.mjs'),/技能发现未通过[\s\S]*node kn-workflow-kit\.mjs setup/);
+  }
+  assert.equal(installed(),old);
+  cli.skills=async()=>({skills:[]});
+  await assert.rejects(run(packageFiles('2.0.1')),/已升级[\s\S]*技能发现未通过/);
+  assert.equal(installed().version,'2.0.1');
+  cli.skills=good;
+  assert.match(await run(packageFiles('2.0.1')),/验证通过/);
+});
+
+test('setup 升级时安装校验失败会恢复之前版本',async ctx=>{
+  const {home,cli,run,installed}=setupFixture(ctx);
+  await run();
+  const damaged=(...args)=>{
+    const result=cli(...args);
+    if(result.version==='2.0.1')fs.appendFileSync(path.join(result.installedPath,'skills/code/SKILL.md'),'损坏');
+    return result;
+  };
+  assert.throws(()=>manage(home,damaged,'setup',packageFiles('2.0.1')),/缓存校验失败.*已恢复 2\.0\.0/);
+  assert.equal(installed().version,'2.0.0');
+});
+
+test('技能发现处理服务器提前退出、协议错误和超时，不遗留子进程',async ctx=>{
+  const {querySkills}=await import('../plugin/install.mjs');
+  const home=temp(ctx);
+  const probe=(script,timeout)=>querySkills([process.execPath,'-e',script,'--'],home,home,timeout);
+  await assert.rejects(probe('process.exit(3)'),/退出|关闭/);
+  await assert.rejects(probe('console.log("not json")'),/响应/);
+  await assert.rejects(probe('console.log(JSON.stringify({id:1,error:{message:"bad"}}))'),/初始化/);
+  await assert.rejects(probe('setInterval(()=>{},1000)',150),/超时/);
+});
+
+test('单文件 setup 不接受附加参数，已有安装锁时不修改锁',ctx=>{
+  const dir=temp(ctx),home=path.join(dir,'home'),file=build(dir);
+  const call=(...args)=>spawnSync(process.execPath,[file,...args],{cwd:dir,encoding:'utf8',env:{...process.env,CODEX_HOME:home}});
+  const extra=call('setup','--force');
+  assert.equal(extra.status,1);
+  assert.match(extra.stderr,/用法.*setup/);
+  // 安装器外层版本与压缩资源中的插件版本不一致时，不能宣告「版本一致」。
+  const source=fs.readFileSync(file,'utf8');
+  fs.writeFileSync(file,source.replace(/'\d+\.\d+\.\d+',false\);\s*$/,"'0.0.0',false);"));
+  const mismatch=call('setup');
+  assert.equal(mismatch.status,1);
+  assert.match(mismatch.stderr,/安装器与插件版本不一致/);
+  fs.writeFileSync(file,source);
+  assert.ok(!fs.existsSync(home));
+  const lock=path.join(home,'.kn-install.lock');
+  fs.mkdirSync(lock,{recursive:true});
+  const blocked=call('setup');
+  assert.equal(blocked.status,1);
+  assert.match(blocked.stderr,/安装器正在运行/);
+  assert.ok(fs.existsSync(lock));
 });
