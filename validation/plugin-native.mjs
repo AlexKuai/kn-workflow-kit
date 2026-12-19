@@ -29,11 +29,14 @@ try{
   const {file:upgrade,tarball:nextTarball}=buildBundles(path.join(tmp,'next'),nextVersion);
   assert.equal(run([file,'--version']).trim(),version);
   assert.match(run([file,'status']),/未安装/);
-  assert.match(run([file,'install']),/已启用.*9\/9/);
+  const first=run([file,'setup']);
+  assert.match(first,/KN 单文件安装器[\s\S]*Codex 技能发现 9\/9[\s\S]*安装成功/);
+  assert.match(run([file,'setup']),/无需更新[\s\S]*验证通过/);
   assert.match(run([file,'install']),/已启用/);
   const installed=()=>JSON.parse(fs.readFileSync(path.join(home,'kn-workflow-kit/.kn-install.json')));
   const old=installed();
-  assert.match(run([upgrade,'upgrade']),/已启用.*9\/9/);
+  assert.match(run([upgrade,'setup']),/Codex 技能发现 9\/9[\s\S]*升级成功/);
+  assert.match(run([file,'setup'],false),/拒绝降级/);
   assert.match(run([file,'upgrade'],false),/拒绝降级/);
   const current=installed();
   assert.notEqual(current.installedPath,old.installedPath);
@@ -57,11 +60,12 @@ try{
   // 本地可传入原版安装包，CI 用隔离目录构建相同任务格式的历史版本。
   const legacy=process.argv[2]?path.resolve(process.argv[2]):build(path.join(tmp,'single'),'1.0.0');
   const previous=process.argv[3]?path.resolve(process.argv[3]):buildBundles(path.join(tmp,'npm'),'1.0.1').tarball;
+  const stable=process.argv[4]?path.resolve(process.argv[4]):buildBundles(path.join(tmp,'stable'),'1.0.2').tarball;
   const {install,uninstall,kn,bin}=isolatedNpm(tmp,env);
-  for(const from of ['1.0.0','1.0.1']){
+  for(const from of ['1.0.0','1.0.1','1.0.2']){
     if(from==='1.0.0')run([legacy,'install']);
     else{
-      install(previous);
+      install(from==='1.0.1'?previous:stable);
       kn('install');
     }
     assert.equal(installed().version,from);
@@ -78,7 +82,9 @@ try{
     assert.ok(status.includes('KN CLI '+version) && status.includes('插件版本 '+from));
     assert.match(status,/Codex CLI .+\d[\s\S]+kn upgrade/);
     assert.match(kn('install',false),/kn upgrade/);
-    assert.match(kn('upgrade'),/已启用.*9\/9/);
+    const summary=kn('setup');
+    assert.ok(summary.includes(from+' → '+version));
+    assert.match(summary,/技能文件 9\/9[\s\S]*Codex 技能发现 9\/9[\s\S]*升级成功/);
     assert.equal(installed().version,version);
     assert.deepEqual(fs.readFileSync(legacyTask),checkpoint);
     const upgradedScript=path.join(installed().installedPath,'kn/scripts/kn.mjs');
@@ -92,7 +98,8 @@ try{
     console.log(from+' → '+version+' 升级、任务恢复和卸载通过');
   }
   install(tarball);
-  assert.match(kn('install'),/已启用.*9\/9/);
+  assert.match(kn('setup'),/Codex 技能发现 9\/9[\s\S]*安装成功/);
+  assert.match(kn('setup'),/无需更新[\s\S]*验证通过/);
   uninstall();
   assert.ok(!fs.existsSync(bin));
   assert.equal(installed().version,version);

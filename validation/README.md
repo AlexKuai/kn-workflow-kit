@@ -33,9 +33,9 @@
 | `node --test validation/npm.test.mjs` | 空缓存、禁用脚本、隔离全局目录，检查 npm 包清单、资源一致性、命令冲突和 README |
 | `node --test validation/version.test.mjs` | 无 Git 仓库的源码打包、只读版本查询、重复构建、升版规则及分发差异检测 |
 | `node validation/version.mjs origin/main` | 用独立的临时索引提取基准源码，比较固定内部版本下的两个产物并检查版本递增。PR 使用本次事件的基准提交 |
-| `node --test validation/plugin.test.mjs` | 校验插件文件、命令前缀、许可、构建可复现性、旧任务、双阶段流程和模拟升级失败回退 |
-| `node validation/plugin-native.mjs` | 在临时用户目录运行真实 CLI，安装、升级、降级拦截、发现九个插件技能并卸载。可通过 KN_CODEX_BIN 指定原生 CLI 的绝对路径 |
-| `node validation/render.mjs` | 在装有 mmdc 和 Chrome 的环境分批渲染全部 Mermaid 图，检查 SVG 内容与数量 |
+| `node --test validation/plugin.test.mjs` | 校验插件资源、任务兼容性和 setup 的决策分支，模拟升级回退、发现超时、来源不符和同版本复查 |
+| `node validation/plugin-native.mjs` | 在临时用户目录运行真实 CLI，检查 npm 与单文件版 setup、手动命令、技能发现、降级拦截和卸载。可通过 KN_CODEX_BIN 指定原生 CLI 的绝对路径 |
+| `node validation/render.mjs` | 在装有 mmdc 和 Chrome 的环境分批渲染 README 和两版手册的 Mermaid 图，检查 SVG 内容与数量 |
 | `node --test validation/integrity.test.mjs` | 脚本语法、九项技能的元数据及内部链接、JSON 配置、MIT 许可证和第三方来源完整。破坏临时副本时能检测失败 |
 | `node --test validation/workflow.test.mjs` | 无 Git、越序拦截、两种跳过、历史阻塞、并发接管、版本恢复和浏览器证据等场景通过 |
 | `node validation/discovery.mjs` | 启动已安装的 Codex，独立名单中的九个技能全部启用，作用域均为 repo，路径均指向临时项目 |
@@ -44,7 +44,9 @@
 
 从源码根目录执行 `node plugin/build.mjs --version` 查询版本，执行 `node plugin/build.mjs` 打包。构建器只打包所列资源，版本由 `.agents/kn/version.json` 提供，独立于任务 schema。新增资源须同步检查构建清单。按[贡献指南](../CONTRIBUTING.md#分发版本)维护分发版本，测试对照配置检查实际产物，并用独立的历史版本和固定预期验证升级规则。
 
-构建需要 Node.js 22+ 与 npm，输出 `dist/kn-workflow-kit.tgz` 和 `dist/kn-workflow-kit.mjs`，通过独立可信渠道交付版本和相应的 SHA-256。CI 不上传安装包。测试用临时 npm 全局目录、独立缓存和禁用生命周期脚本的安装方式。CI 在不同临时目录构建与历史任务格式兼容的测试包，另测同路径换包升级。若保留了可信的历史包，可运行 `node validation/plugin-native.mjs dist/kn-workflow-kit-1.0.0.mjs dist/kn-workflow-kit-1.0.1.tgz` 实测两种旧版向当前版本迁移、任务恢复及卸载。
+构建需要 Node.js 22+ 与 npm，输出 `dist/kn-workflow-kit.tgz` 和 `dist/kn-workflow-kit.mjs`，通过独立可信渠道交付版本和相应的 SHA-256。CI 不上传安装包。测试使用临时 npm 全局目录和独立缓存，禁用安装脚本。CI 在不同临时目录构建与历史任务格式兼容的测试包，另测同路径换包升级。
+
+若保留了可信的历史包，可依次向 `node validation/plugin-native.mjs` 传入 1.0.0 单文件安装器、1.0.1 npm 包和 1.0.2 npm 包的路径。省略的参数使用临时构建的对应版本。每次迁移都用 `kn setup` 升级并检查实际技能发现，恢复暂停任务，确认卸载后仍保留任务数据。
 
 Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.js 22 作业还在无外网的命名空间中运行。桌面端验收需另行确认同一用户下重启后能找到 KN 插件、能在新项目调用九个命令以及卸载后命令消失。
 

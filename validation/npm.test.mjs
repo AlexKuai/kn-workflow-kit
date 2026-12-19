@@ -32,13 +32,14 @@ test('离线 npm 包和单文件同版，不依赖安装脚本、网络或项目
   assert.deepEqual(fs.readdirSync(packageDir).sort(),['LICENSE','README.md','bin','package.json']);
   assert.deepEqual(fs.readdirSync(path.join(packageDir,'bin')),['kn.mjs']);
   const guide=fs.readFileSync(path.join(packageDir,'README.md'),'utf8');
+  assert.match(guide,/npm install -g --offline \.\/kn-workflow-kit\.tgz\nkn setup/);
   assert.match(guide,/kn upgrade/);
   assert.doesNotMatch(guide,/https?:|\]\(\.agents/);
   const cli=fs.readFileSync(path.join(packageDir,'bin/kn.mjs'),'utf8');
   assert.ok(cli.startsWith('#!/usr/bin/env node\n'));
   assert.equal(cli.match(/main\('([^']+)'/)[1],fs.readFileSync(file,'utf8').match(/main\('([^']+)'/)[1]);
   assert.equal(kn('--version').trim(),version);
-  assert.match(kn('--help'),/kn install.*upgrade.*status.*uninstall/);
+  assert.match(kn('--help'),/kn setup.*install.*upgrade.*status.*uninstall/);
   assert.match(kn('invalid',false),/用法/);
   assert.ok(!fs.existsSync(path.join(dir,'home')));
   uninstall();
@@ -64,7 +65,7 @@ test('README 主示例和命令表以插件为主，安装和卸载顺序明确'
   assert.ok(readme.includes('## 备选安装方式'));
 });
 
-test('README 和两版手册的源码打包、首次安装和升级示例一致',()=>{
+test('README 和两版手册优先使用 setup，保留手动管理与客户端验收说明',()=>{
   const read=file=>fs.readFileSync(path.join(root,file),'utf8').replaceAll('\r','');
   const docs=[
     ['README',read('README.md'),'## 构建与打包'],
@@ -89,9 +90,23 @@ test('README 和两版手册的源码打包、首次安装和升级示例一致'
         assert.ok(section.includes(command+' ./kn-workflow-kit.tgz'),name+' 缺少 '+command);
       }
     }
-    for(const examples of name==='README'?[intro]:[intro,section]){
-      assert.match(examples,/^npm install -g --offline \.\/kn-workflow-kit\.tgz\nkn install\nkn status$/m,name);
-      assert.match(examples,/^npm install -g --offline \.\/kn-workflow-kit\.tgz\nkn upgrade\nkn status$/m,name);
+    assert.match(intro,/^npm install -g --offline \.\/kn-workflow-kit\.tgz\nkn setup$/m,name);
+    assert.match(doc,/^node plugin\/build\.mjs\nnpm install -g --offline \.\/dist\/kn-workflow-kit\.tgz\nkn setup$/m,name);
+    assert.ok(doc.includes('node kn-workflow-kit.mjs setup'),name);
+    for(const term of ['kn install','kn upgrade','kn status','技能文件 9/9','Codex 技能发现 9/9','安装成功','升级成功','验证通过','技能发现未通过']){
+      assert.ok(doc.includes(term),name+' 缺少 '+term);
+    }
+    if(name==='README'){
+      assert.match(intro,/```mermaid\nflowchart/);
+    }else{
+      const chapter=doc.split('### 3.5 ')[1]?.split('## 4 五分钟上手')[0];
+      assert.ok(chapter?.includes('### 3.6 ') && chapter.includes('### 3.7 '),name);
+      for(const term of ['已停用','缓存校验失败','拒绝降级','退出码','桌面端']){
+        assert.ok(chapter.includes(term),name+' 缺少 '+term);
+      }
+      for(const key of ['plan','auto-plan','review-plan','code','review-code','status','pause','resume','done']){
+        assert.ok(chapter.split('### 3.7 ')[1].includes('$kn:'+key),key);
+      }
     }
   }
 });

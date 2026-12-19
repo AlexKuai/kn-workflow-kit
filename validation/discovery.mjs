@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import assert from 'node:assert/strict';
-import {execFileSync,spawn} from 'node:child_process';
-import {createInterface} from 'node:readline';
+import {execFileSync} from 'node:child_process';
+import {querySkills} from '../plugin/install.mjs';
 import {expected,root} from './skills.mjs';
 import {codex} from './codex.mjs';
 
@@ -20,42 +20,21 @@ const home = plugin ? process.env.CODEX_HOME : path.join(tmp,'codex');
 fs.mkdirSync(home,{recursive:true});
 fs.mkdirSync(cwd);
 if(!plugin)fs.cpSync(path.join(root,'.agents'),path.join(cwd,'.agents'),{recursive:true});
-const p = spawn(exe,['app-server','--listen','stdio://'],{
-  cwd, windowsHide:true,stdio:['pipe','pipe','inherit'],
-  env:{...process.env,CODEX_HOME:home}
-});
-const timeout = setTimeout(()=>{console.error('Codex timeout');p.kill();process.exitCode=1;},25000);
-const send = msg => p.stdin.write(JSON.stringify(msg)+'\n');
-const lines = createInterface({input:p.stdout});
-let success=false;
-p.on('exit',()=>{clearTimeout(timeout);if(!success)process.exitCode=1;});
-p.on('close',()=>fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3}));
-send({method:'initialize',id:1,params:{clientInfo:{name:'kn-discovery',version:'1.0.0'}}});
 try {
-  for await (const line of lines) {
-    const msg=JSON.parse(line);
-    if(msg.error) throw new Error(JSON.stringify(msg.error));
-    if(msg.id===1) {
-      send({method:'initialized'});
-      send({method:'skills/list',id:2,params:{cwds:[cwd],forceReload:true}});
-    }
-    if(msg.id===2) {
-      const data=msg.result.data[0];
-      const skills=data.skills.filter(s=>plugin ? s.name.startsWith('kn:') : s.name.startsWith('kn-') && s.scope==='repo');
-      console.log(skills.map(s=>[s.name,s.enabled,s.scope]));
-      if(data.errors?.length) console.error(data.errors);
-      assert.deepEqual(skills.map(s=>s.name).sort(),plugin ? expected.map(n=>'kn:'+n.slice(3)) : expected);
-      for(const skill of skills) {
-        assert.equal(skill.enabled,true,skill.name);
-        if(plugin)assert.equal(skill.scope,'user');
-        const local = plugin ? path.join(plugin,'skills',skill.name.slice(3),'SKILL.md') : path.join(cwd,'.agents','skills',skill.name,'SKILL.md');
-        // Windows runner TEMP may use an 8.3 alias while Codex reports the long path.
-        const actual = fs.statSync(skill.path,{bigint:true});
-        const source = fs.statSync(local,{bigint:true});
-        assert.deepEqual([actual.dev,actual.ino],[source.dev,source.ino],skill.name);
-      }
-      success=true;
-      break;
-    }
+  const data=await querySkills([exe],home,cwd);
+  const skills=data.skills.filter(s=>plugin ? s.name.startsWith('kn:') : s.name.startsWith('kn-') && s.scope==='repo');
+  console.log(skills.map(s=>[s.name,s.enabled,s.scope]));
+  if(data.errors?.length) console.error(data.errors);
+  assert.deepEqual(skills.map(s=>s.name).sort(),plugin ? expected.map(n=>'kn:'+n.slice(3)) : expected);
+  for(const skill of skills) {
+    assert.equal(skill.enabled,true,skill.name);
+    if(plugin)assert.equal(skill.scope,'user');
+    const local = plugin ? path.join(plugin,'skills',skill.name.slice(3),'SKILL.md') : path.join(cwd,'.agents','skills',skill.name,'SKILL.md');
+    // Windows runner TEMP may use an 8.3 alias while Codex reports the long path.
+    const actual = fs.statSync(skill.path,{bigint:true});
+    const source = fs.statSync(local,{bigint:true});
+    assert.deepEqual([actual.dev,actual.ino],[source.dev,source.ino],skill.name);
   }
-} finally {p.stdin.end();p.kill();}
+} finally {
+  fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3});
+}
