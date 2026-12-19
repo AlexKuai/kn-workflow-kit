@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {compatible,startPanel,panelStep,aggregate} from '../../.agents/kn/scripts/panel.mjs';
+import {task,main,finding,plan,artifact,baseline} from './fixture.mjs';
+
+const exempt={decision:'not_applicable',reason:'单独 CLI',evidence:'仅命令行入口'};
+const transfer={...finding('金额','P3'),verification:{target:'cli',expected:'返回整数'}};
+const member=(role,agent='agent-'+role)=>({role,agent,independent:true,runtime:main});
+function group(phase='plan',setup=()=>{}){
+  const t=task();
+  t.op.action='review-'+phase;
+  setup(t);
+  plan(t);
+  startPanel(t,[{path:'a.js'}]);
+  const p=t.op.panel;
+  const send=(stage,input)=>panelStep(t,stage,input);
+  const register=(roles=p.roles,extra={})=>send('register',{main,targets:['cli'],browserImpact:exempt,
+    members:roles.map(role=>member(role)),...extra});
+  const submit=(stage,role,findings=[],extra={})=>send(stage,{members:[{
+    role,agent:p.members[role].agent,summary:'已检查',findings,
+    ...(stage==='first'?{}:{complete:true,coverage:{R1:'已核实',P1:'已检查',...(phase==='code'?{C1:'命令行'}:{})}}),
+    ...extra
+  }]});
+  function review(rows={},finals={},options={}){
+    register(undefined,options);
+    for(const r of p.roles)submit('first',r,rows[r]??[],r==='CR5'?{browserImpact:exempt}:{});
+    for(const r of p.roles)submit('final',r,rows[r]??[],finals[r]);
+  }
+  function arbitrate(verdicts){
+    register(['AR']);
+    submit('first','AR');
+    submit('final','AR',[],{verdicts});
+  }
+  function result(unavailable){
+    const data={runtime:{main}};
+    const agents=aggregate(t,data,unavailable);
+    assert.equal(new Set(agents).size,agents.length);
+    return data.review;
+  }
+  return {t,p,register,send,submit,review,result,arbitrate};
+}
+
+test('[身份] 四人规划与五人代码固定分工，不得复用主会话或历史评审，禁止配置漂移',()=>{
+  const {t,p,send,register,submit}=group();
+  assert.deepEqual(p.roles,['PR1','PR2','PR3','PR4']);
+  assert.deepEqual(group('code').p.roles,['CR1','CR2','CR3','CR4','CR5']);
+  assert.doesNotThrow(()=>compatible([main,{...main,model:null,effort:null}]));
+  for(const bad of [{source:''},{model:undefined},{effort:'low'},{model:'other'}]){
+    assert.throws(()=>compatible([main,{...main,...bad}]),/来源|强度|不一致/);
+  }
+  t.owner=createHash('sha256').update('owner').digest('hex');
+  t.reviews.push({agents:['earlier']},{agent:'legacy'});
+  for(const agent of ['owner','earlier','legacy',' ']){
+    assert.throws(()=>register([],{members:[member('PR1',agent)]}),/独立/);
+  }
+  assert.throws(()=>register(['CR5']),/固定角色/);
+  register(['PR1'],{fullReview:true});
+  assert.throws(()=>register(['PR1']),/登记/);
+  assert.throws(()=>register([],{members:[member('PR2','agent-PR1')]}),/独立/);
+  assert.throws(()=>submit('final','PR1'),/初审/);
+  assert.throws(()=>submit('first','PR1',[{...finding(),id:'F1'}]),/历史问题/);
+  assert.throws(()=>submit('first','PR1',[finding(),finding()]),/唯一根因/);
+  assert.throws(()=>submit('first','PR1',[finding('__proto__')]),/唯一根因/);
+  submit('first','PR1',[finding()]);
+  assert.throws(()=>submit('first','PR1'),/重复/);
+  assert.throws(()=>submit('final','PR1'),/消失/);
+  assert.throws(()=>submit('final','PR1',[finding('精度','P3')]),/降级/);
+  assert.throws(()=>send('reconcile',{}),/固定角色/);
+  send('replace',{members:[member('PR1','fresh')]});
+  assert.equal(p.members.PR1.first,undefined);
+  assert.equal(p.replaced[0].agent,'agent-PR1');
+});
+
+test('[仲裁] 同源合并后阻塞与建议冲突，显式裁定或保留缺口，禁止多数票覆盖',()=>{
+  const {review,send,result,p,arbitrate}=group();
+  review({PR1:[finding('A')],PR2:[finding('B','P3')],PR3:[finding('B','P3')]});
+  assert.throws(()=>send('reconcile',{groups:[['A','未知']]}),/未知/);
+  send('reconcile',{groups:[['A','B']]});
+  assert.deepEqual(p.conflicts,['A']);
+  assert.throws(()=>result(),/仲裁者/);
+  arbitrate({A:{choice:'PR1',evidence:'金额溢出'}});
+  const r=result();
+  assert.equal(r.findings[0].level,'P2');
+  assert.deepEqual(r.findings[0].roles,['PR1','PR2','PR3']);
+  assert.deepEqual(r.gaps,[]);
+  assert.throws(()=>send('reconcile',{}),/仅汇总一次/);
+});
+
+test('已关闭问题回归恢复原编号和旧证据，重复建议单列，旧阻塞移交须经仲裁',()=>{
+  const {t,review,send,arbitrate,result}=group('plan',t=>{
+    t.issues=[{id:'F1',key:'精度',phase:'plan',status:'closed',proof:'旧依据'},
+      {id:'F2',key:'取整',phase:'plan',status:'closed',proof:'旧结论'},
+      {id:'F3',key:'金额',phase:'plan',level:'P2',status:'open'}];
+  });
+  const old={...finding(),relation:'regression',related:'F1',reason:'符号位再次丢失'};
+  const duplicate={...finding('取整','P3'),relation:'duplicate',related:'F2',reason:'已核实'};
+  review({PR1:[finding()],PR2:[transfer]},{
+    PR1:{findings:[old,duplicate]},PR2:{findings:[{...transfer,id:'F3'}]}
+  });
+  send('reconcile',{});
+  arbitrate({F1:{choice:'PR1',evidence:'复现'},F3:{choice:'PR2',evidence:'可在实现验证'}});
+  const r=result();
+  assert.equal(r.findings[0].id,'F1');
+  assert.equal(t.issues[0].previousProof,'旧依据');
+  assert.equal(t.issues[0].status,'open');
+  assert.equal(r.duplicates[0].related,'F2');
+  assert.equal(r.transfers[0].source,'F3');
+  assert.match(r.resolved.F3,/V1/);
+});
+
+test('撤回反证与主动争议须逐一裁定，驳回旧项并保留未决冲突',()=>{
+  const {review,send,result,arbitrate}=group('plan',t=>{
+    t.issues=[{id:'F1',phase:'plan',status:'open',level:'P2'}];
+  });
+  review({PR1:[finding('A'),finding('B')],PR2:[finding('A')]},{
+    PR1:{findings:[{...finding('A'),id:'F1'},finding('B')]},
+    PR2:{findings:[],withdrawn:{A:'已覆盖'}},
+    PR3:{complete:false,gap:'资源不可用',coverage:{}}
+  });
+  send('reconcile',{disputes:{B:'复现不一致'}});
+  arbitrate({F1:{choice:'dismiss',evidence:'已经修复'},B:{choice:'unknown',evidence:'无法复现'}});
+  const r=result();
+  assert.deepEqual(r.resolved,{F1:'已经修复'});
+  assert.deepEqual(r.findings,[]);
+  assert.deepEqual(r.gaps,['PR3 资源不可用','PR3 缺少检查范围','未决争议 B']);
+});
+
+test('不同验证目标触发争议，评审不可用时禁止无依据移交或关闭',()=>{
+  const {p,review,send,result}=group();
+  review({PR1:[transfer],PR2:[{...transfer,verification:{target:'api',expected:'整数'}}],PR3:[{...transfer,key:'独立'}]});
+  send('reconcile',{});
+  assert.deepEqual(p.conflicts,['金额']);
+  const r=result('无法创建仲裁者');
+  assert.deepEqual(r.transfers,[]);
+  assert.deepEqual(r.gaps,['无法创建仲裁者','未决争议 金额']);
+  assert.ok(group('code').result('无法委派').gaps.includes('缺少 Playwright 实测'));
+});
+
+test('[网页] 初审网页风险不能撤销，旧网页缺陷缺少实测不得关闭',()=>{
+  const {p,review,send,result}=group('code',t=>{
+    t.issues=[{phase:'code',id:'F1',browser:true,status:'open'}];
+  });
+  review({CR2:[{...finding(),browser:true}]},{
+    CR2:{findings:[finding()]},CR3:{resolved:{F1:'已改'}},CR5:{browserImpact:exempt}
+  });
+  send('reconcile',{});
+  assert.deepEqual(p.targets,['cli','playwright']);
+  const r=result();
+  assert.equal(r.findings[0].browser,true);
+  assert.equal(r.resolved.F1,undefined);
+  assert.deepEqual(r.gaps,['缺少实际入口验证 cli','缺少实际入口验证 playwright']);
+});
+
+test('主会话或 CR5 未判明影响时必须实测，换人也保留要求，证据篡改即失效',()=>{
+  const {t,p,register,send,submit,result}=group('code',t=>{
+    t.verificationItems=[{id:'V1',target:'playwright',requirements:1,decisions:0}];
+  });
+  assert.throws(()=>panelStep(structuredClone(t),'register',{members:[member('CR1')],main,targets:[]}),/入口/);
+  register(undefined,{browserImpact:undefined});
+  submit('first','CR5');
+  send('replace',{members:[member('CR5','new')]});
+  for(const role of p.roles)submit('first',role,[],role==='CR5'?{browserImpact:exempt}:{});
+  assert.equal(p.browserImpact.replaced[0].decision,'uncertain');
+  assert.equal(p.browserImpact.required,true);
+  const run=kind=>({kind,entry:'金额',expected:'1',actual:'1',evidence:kind+'.txt'});
+  const runs=['cli','playwright'].map(run);
+  for(const r of runs)artifact(t,p.folder+'/'+r.evidence,'1');
+  for(const role of p.roles)submit('final',role,[],role==='CR5'?{runs}:{});
+  send('reconcile',{});
+  assert.equal(result().browserImpact.ran,true);
+  artifact(t,p.folder+'/playwright.txt','2');
+  assert.throws(()=>result(),/证据发生变化/);
+});
+
+test('验收矩阵逐行纳入范围，同一终稿不能同时保留和关闭旧阻塞',()=>{
+  const t=task();
+  t.decisions=['精确到分'];
+  t.issues=[{id:'F1',phase:'plan',status:'open',level:'P1'}];
+  plan(t).matrix=artifact(t,'matrix.md','正数\r\n\r\n  负数  ');
+  startPanel(t,[]);
+  const p=t.op.panel;
+  assert.deepEqual(p.scope,{R1:'精确保存金额',D1:'精确到分',P1:'精确保存金额',M1:'正数',M2:'负数'});
+  panelStep(t,'register',{main,members:[member('PR1')]});
+  const row={role:'PR1',agent:'agent-PR1',summary:'精度核对',findings:[finding()]};
+  panelStep(t,'first',{members:[row]});
+  const final={...row,coverage:{M2:'可复现'},complete:true,findings:[{...finding(),id:'F1'}]};
+  assert.throws(()=>panelStep(t,'final',{members:[{...final,resolved:{F1:'已关闭'}}]}),/矛盾/);
+  panelStep(t,'final',{members:[final]});
+  const data={runtime:{main}};
+  aggregate(t,data,'其他角色暂不可用');
+  assert.ok(data.review.gaps.includes('未覆盖 M1'));
+  assert.ok(!data.review.gaps.includes('未覆盖 M2'));
+});
+
+test('聚焦复核在汇总时重验基线，主会话不能手写结论替代评审',()=>{
+  const {t,review,send,result}=group('plan',t=>{
+    baseline(t,'精确保存金额');
+    t.plan++;
+  });
+  review({});
+  send('reconcile',{});
+  assert.equal(result().planning.mode,'focused');
+  assert.throws(()=>aggregate(t,{review:{},runtime:{main}}),/手写结论/);
+  artifact(t,t.reviews[0].report,'已被修改');
+  assert.throws(()=>result(),/复审依据已变化/);
+});

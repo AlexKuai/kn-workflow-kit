@@ -44,6 +44,21 @@ jobs:
           export PUPPETEER_EXECUTABLE_PATH="$(command -v google-chrome)"
           node validation/render.mjs "$RUNNER_TEMP/diagram/node_modules/@mermaid-js/mermaid-cli/src/cli.js"
 
+  coverage:
+    name: 核心规则单元测试与覆盖率
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: 检查关键场景与覆盖率门槛
+        run: node validation/coverage.mjs
+
   test:
     name: ${{ matrix.os }} / Node.js ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
