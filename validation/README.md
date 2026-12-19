@@ -31,6 +31,8 @@
 | `node --test validation/panel.test.mjs` | 固定角色、两阶段提交、独立身份、证据、冲突仲裁、失联恢复、旧报告兼容与问答分发 |
 | `node --test validation/questions.test.mjs` | 模拟宿主工具可用性，核对同步优先、异步和文字提示、待答拦截、原答保存、状态查询及中断恢复 |
 | `node --test validation/npm.test.mjs` | 空缓存、禁用脚本、隔离全局目录，检查 npm 包清单、资源一致性、命令冲突和 README |
+| `node --test validation/version.test.mjs` | 无 Git 仓库的源码打包、只读版本查询、重复构建、升版规则及分发差异检测 |
+| `node validation/version.mjs origin/main` | 用独立的临时索引提取基准源码，比较固定内部版本下的两个产物并检查版本递增。PR 使用本次事件的基准提交 |
 | `node --test validation/plugin.test.mjs` | 校验插件文件、命令前缀、许可、构建可复现性、旧任务、双阶段流程和模拟升级失败回退 |
 | `node validation/plugin-native.mjs` | 在临时用户目录运行真实 CLI，安装、升级、降级拦截、发现九个插件技能并卸载。可通过 KN_CODEX_BIN 指定原生 CLI 的绝对路径 |
 | `node validation/render.mjs` | 在装有 mmdc 和 Chrome 的环境分批渲染全部 Mermaid 图，检查 SVG 内容与数量 |
@@ -40,9 +42,9 @@
 
 ### 构建与离线验收
 
-从仓库根目录运行 `node plugin/build.mjs`。构建器只打包所列资源，生成的版本取自 `.agents/kn/version.json` 中的 version，独立于任务 schema。新增资源须同步检查构建清单。首个 npm 版为 1.0.1。常规优化和问题修复递增补丁号，较大的兼容功能更新提升次版本号。发布新版本前同步两种安装包的版本、文档示例和测试预期，使用不同版本验证升级。同版本重复安装只核对已安装的版本。
+从源码根目录执行 `node plugin/build.mjs --version` 查询版本，执行 `node plugin/build.mjs` 打包。构建器只打包所列资源，版本由 `.agents/kn/version.json` 提供，独立于任务 schema。新增资源须同步检查构建清单。按[贡献指南](../CONTRIBUTING.md#分发版本)维护分发版本，测试对照配置检查实际产物，并用独立的历史版本和固定预期验证升级规则。
 
-构建需要 Node.js 22+ 与 npm，输出同版本的 .tgz 和 .mjs。两个文件位于本地 dist，通过独立可信渠道交付相应的 SHA-256。CI 不上传安装包。测试用临时 npm 全局目录、独立缓存和禁用生命周期脚本的安装方式。CI 按相同任务格式构建旧版测试包和后续版本，检查升级、恢复和卸载。若保留了可信的旧安装器，可用 `node validation/plugin-native.mjs dist/kn-workflow-kit-1.0.0.mjs` 验证从实际旧版本迁移。
+构建需要 Node.js 22+ 与 npm，输出 `dist/kn-workflow-kit.tgz` 和 `dist/kn-workflow-kit.mjs`，通过独立可信渠道交付版本和相应的 SHA-256。CI 不上传安装包。测试用临时 npm 全局目录、独立缓存和禁用生命周期脚本的安装方式。CI 在不同临时目录构建与历史任务格式兼容的测试包，另测同路径换包升级。若保留了可信的历史包，可运行 `node validation/plugin-native.mjs dist/kn-workflow-kit-1.0.0.mjs dist/kn-workflow-kit-1.0.1.tgz` 实测两种旧版向当前版本迁移、任务恢复及卸载。
 
 Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.js 22 作业还在无外网的命名空间中运行。桌面端验收需另行确认同一用户下重启后能找到 KN 插件、能在新项目调用九个命令以及卸载后命令消失。
 

@@ -61,20 +61,20 @@ function bundle(version){
   return isCli=>installer+"\nmain('"+payload+"','"+digest+"','"+version+"',"+isCli+");\n";
 }
 
-function singleFile(dir,version,source){
-  const output=path.join(dir,'kn-workflow-kit-'+version+'.mjs');
+function singleFile(dir,source){
+  const output=path.join(dir,'kn-workflow-kit.mjs');
   fs.mkdirSync(dir,{recursive:true});
   fs.writeFileSync(output,source);
   return output;
 }
 
 export function build(dir=path.join(root,'dist'),version=config.version){
-  return singleFile(dir,version,bundle(version)(false));
+  return singleFile(dir,bundle(version)(false));
 }
 
-export function buildBundles(dir=path.join(root,'dist'),version=config.version){
+function prepare(dir,version){
   const source=bundle(version);
-  const file=singleFile(dir,version,source(false));
+  const file=singleFile(dir,source(false));
   // 离线包只带用户说明，避免仓库徽章和源码相对链接。
   const readme=read('README.md').split('## 备选安装方式')[0];
   const guide='# KN Workflow Kit\n\n'+readme.slice(readme.indexOf('## 快速安装'))
@@ -83,7 +83,58 @@ export function buildBundles(dir=path.join(root,'dist'),version=config.version){
   return {file,tarball};
 }
 
+// 两个文件都准备好后再替换。同一输出目录只允许一个构建写入。
+export function buildBundles(dir=path.join(root,'dist'),version=config.version){
+  fs.mkdirSync(dir,{recursive:true});
+  const stage=path.join(dir,'.kn-build');
+  try{
+    fs.mkdirSync(stage);
+  }catch(error){
+    if(error.code==='EEXIST')throw Error('构建正在进行或上次构建中断，请先检查 '+stage);
+    throw error;
+  }
+  const backups=[],published=[];
+  let keep=false;
+  try{
+    const {file,tarball}=prepare(stage,version);
+    for(const source of [file,tarball]){
+      const dest=path.join(dir,path.basename(source));
+      const prior=fs.lstatSync(dest,{throwIfNoEntry:false});
+      if(prior){
+        if(!prior.isFile())throw Error('拒绝覆盖非普通文件 '+dest);
+        const backup=source+'.previous';
+        fs.renameSync(dest,backup);
+        backups.push({backup,dest});
+      }
+      fs.renameSync(source,dest);
+      published.push(dest);
+    }
+    return {file:published[0],tarball:published[1]};
+  }catch(error){
+    try{
+      for(const dest of published)fs.unlinkSync(dest);
+      for(const {backup,dest} of backups)fs.renameSync(backup,dest);
+    }catch(recovery){
+      keep=true;
+      throw Error(error.message+'。旧产物未完全恢复，请检查 '+stage+'。'+recovery.message);
+    }
+    throw error;
+  }finally{
+    if(!keep)fs.rmSync(stage,{recursive:true,force:true,maxRetries:4});
+  }
+}
+
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  for(const file of Object.values(buildBundles()))
-    console.log(file,'SHA-256',createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
+  const args=process.argv.slice(2);
+  if(!args.length){
+    const outputs=buildBundles();
+    console.log('KN Workflow Kit 构建成功，版本 '+config.version);
+    for(const file of Object.values(outputs))
+      console.log(file,'SHA-256',createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
+  }else if(args.length===1 && args[0]==='--version'){
+    console.log(config.version);
+  }else{
+    console.error('用法 node plugin/build.mjs [--version]');
+    process.exitCode=1;
+  }
 }
