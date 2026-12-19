@@ -33,7 +33,7 @@ export function pack(dir,version,engines,installer,license,readme){
     const [result]=JSON.parse(npm(stage,['pack','--json']));
     const filename=metadata.name+'-'+version+'.tgz';
     if(result.filename!==filename)throw Error('npm 返回了意外的文件名');
-    const output=path.join(dir,filename);
+    const output=path.join(dir,metadata.name+'.tgz');
     fs.copyFileSync(path.join(stage,filename),output);
     return output;
   }finally{fs.rmSync(stage,{recursive:true,force:true,maxRetries:4});}

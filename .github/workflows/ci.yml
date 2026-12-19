@@ -31,6 +31,11 @@ jobs:
           package-manager-cache: false
       - name: 校验提交及 PR 的中文说明
         run: node validation/language.mjs
+      - name: 对比分发内容并检查版本递增
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node validation/version.mjs "$BASE_SHA"
       - name: 渲染手册中的全部 Mermaid 图
         env:
           PUPPETEER_SKIP_DOWNLOAD: 'true'

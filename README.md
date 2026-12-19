@@ -13,15 +13,15 @@
 
 用 npm 离线安装管理工具，再用 `kn` 为当前用户安装 Codex 插件。安装一次即可在多个项目使用，每个项目单独保存任务。需要 Node.js 22+、npm 和支持 `codex plugin` 的 Codex CLI。
 
-取得可信的 **kn-workflow-kit-1.0.1.tgz**，核对提供者另行交付的 SHA-256。在文件所在目录运行以下终端命令。已有其他工具占用 `kn` 时请使用下方单文件方案，勿强制覆盖。
+取得可信的 **kn-workflow-kit.tgz**，或下载最新 `main` 源码，按[构建与打包](#构建与打包)生成安装包。请核对提供者另行交付的 SHA-256。在文件所在目录运行以下终端命令。已有其他工具占用 `kn` 时请使用下方单文件方案，勿强制覆盖。
 
 ```sh
-npm install -g --offline ./kn-workflow-kit-1.0.1.tgz
+npm install -g --offline ./kn-workflow-kit.tgz
 kn install
 kn status
 ```
 
-看到 **已启用、技能 9/9、版本一致** 后，在项目根目录打开新的 Codex 普通会话。桌面端使用相同的用户配置，安装后重启。已有单文件版 1.0.0 时，将第二行换成 `kn upgrade`，保留项目中的 `.kn`。
+看到 **已启用、技能 9/9、版本一致** 后，在项目根目录打开新的 Codex 普通会话。桌面端使用相同的用户配置，安装后重启。已有旧版插件（含单文件版）时，将第二行换成 `kn upgrade`，保留项目中的 `.kn`。
 
 **终端**中用 `kn status` 查看安装情况。**Codex 对话**中用 `$kn:status` 查看当前项目的任务和合法下一步。
 
@@ -79,13 +79,15 @@ $kn:done
 
 ## 管理插件
 
-用 `kn --help` 查看帮助，`kn --version` 查看本地 CLI 版本。升级前先完成或暂停进行中的任务。以下以将来的 1.0.2 离线包为例。
+用 `kn --help` 查看帮助，`kn --version` 查看本地 CLI 版本。升级前先完成或暂停进行中的任务。取得并校验新版 `kn-workflow-kit.tgz` 后，在文件所在目录执行以下命令。历史包即使带版本号，也可直接升级到新版，无需先卸载。
 
 ```sh
-npm install -g --offline ./kn-workflow-kit-1.0.2.tgz
+npm install -g --offline ./kn-workflow-kit.tgz
 kn upgrade
 kn status
 ```
+
+`kn --version` 只显示管理工具版本。`kn status` 还会对比已安装的插件。若误装旧包，插件会拒绝降级，请用正确的包重新安装管理工具。同版本只校验已有插件。
 
 完整卸载时先移除 Codex 插件和本地市场，再删除 npm 工具。项目的 `.kn` 会保留。
 
@@ -108,9 +110,11 @@ npm uninstall -g --offline kn-workflow-kit
 
 ### Node.js 单文件插件
 
-无需全局 npm 命令。使用可信的本地文件，运行 `node kn-workflow-kit-1.0.1.mjs install`，将末尾的 install 换成 status、upgrade 或 uninstall 即可查询、升级或卸载。与 npm 版共用同一个 Codex 插件。
+无需全局 npm 命令。先核对可信文件的摘要，用 `node kn-workflow-kit.mjs --version` 查看包内版本。运行 `node kn-workflow-kit.mjs install` 安装，将末尾的 install 换成 status、upgrade 或 uninstall 即可查询、升级或卸载。与 npm 版共用同一个 Codex 插件。
 
 ### 项目级独立技能
+
+从复制版切换到插件时，先在原会话发送 `$kn-pause`，记下任务 ID 并备份项目的 `.kn`。按[手册第 3 章](.agents/kn/用户手册.md#3-安装与更新)移出 KN 技能，首次注册插件用 `kn install`。新会话用 `$kn:resume 任务ID` 继续。
 
 仅在当前项目使用时可合并复制 `.agents`。此方式使用 `$kn-plan`、`$kn-auto-plan` 等命令，将上表中的 `$kn:` 换成 `$kn-`。命令对照和迁移步骤见[安装与更新](.agents/kn/用户手册.md#3-安装与更新)。
 
@@ -139,45 +143,26 @@ cp -R .agents/. /path/to/project/.agents/
 
 ## 构建与打包
 
-已有安装包可直接按[快速安装](#快速安装推荐)操作。自行打包需要完整源码，包括 `plugin/` 和隐藏目录 `.agents/`。仅复制了 `.agents` 或安装了插件时，请先取得完整源码。
-
-在源码根目录打开终端。Windows PowerShell、macOS 和 Ubuntu 使用相同的命令。需要 Node.js 22 或更高版本和 npm，无需先安装项目依赖。
+在仓库中选择 `main` 分支，使用 **Code → Download ZIP** 下载并解压完整源码，保留隐藏目录 `.agents/`。在含有 `plugin/build.mjs` 的源码根目录打开终端。Windows PowerShell、macOS 和 Ubuntu 都需要 Node.js 22+ 和 npm。构建可离线完成，无需 Git 或预装项目依赖。
 
 ```sh
-node --version
-npm --version
+node plugin/build.mjs --version
 node plugin/build.mjs
 ```
 
-脚本离线构建两个同版本的文件，分别输出路径和 SHA-256。以 1.0.1 为例，生成的文件如下。
+第一行只查询源码版本。第二行按这份源码的版本打包，输出版本、两个文件的路径和各自的 SHA-256。脚本不会联网寻找更新。要构建最新版，请先取得最新 `main` 源码。复用旧源码会得到旧版。
 
 ```text
 dist/
-├── kn-workflow-kit-1.0.1.tgz    # 推荐，用 npm 离线安装
-└── kn-workflow-kit-1.0.1.mjs    # 备选，用 Node.js 直接运行
+├── kn-workflow-kit.tgz    # 推荐，用 npm 离线安装
+└── kn-workflow-kit.mjs    # 备选，用 Node.js 直接运行
 ```
 
-交付其中一个文件即可。请通过独立可信渠道提供该文件的 SHA-256，接收方核对一致后再安装。npm 包标为 `private`，构建不会向公共注册表发布，CI 不上传安装包。
+运行 `cd dist`，按[快速安装](#快速安装推荐)或[管理插件](#管理插件)操作。跨设备分发只需交付一个文件，通过独立可信渠道传递版本和对应摘要。三种系统的校验命令见[用户手册第 3 章](.agents/kn/用户手册.md#3-安装与更新)第 3.4 节。
 
-**本机验证**　进入 `dist/`，按本文开头的快速安装步骤操作。已装旧版插件时，先完成或暂停任务，再安装新版 npm 包并运行 `kn upgrade`。用 `kn status` 确认版本一致、插件已启用且技能为 9/9。校验命令及完整示例见[用户手册第 3 章](.agents/kn/用户手册.md#3-安装与更新)第 3.4 节。
+**固定文件名**　重新构建会覆盖同名产物。需要留存不同版本时请分目录保存。文件名相同不代表内容相同，请核对版本和摘要。历史带版本号的文件会保留。npm 包标为 `private`，构建不会发布到公共注册表，CI 不上传安装包。
 
-**准备新版本**　打包脚本从 [.agents/kn/version.json](.agents/kn/version.json) 读取版本号，自动写入两个文件名、npm 包和插件清单。当前配置如下。
-
-```json
-{
-  "schema": 1,
-  "version": "1.0.1",
-  "node": ">=22"
-}
-```
-
-| 变更类型 | 递增位置 | 从 1.0.1 出发的示例 |
-| --- | --- | --- |
-| 问题修复、常规优化 | 补丁号 | 1.0.2 |
-| 向后兼容的较大功能更新 | 次版本号 | 1.1.0 |
-| 不向后兼容的变更 | 主版本号 | 2.0.0 |
-
-本地复现当前版本时无需改号，重复构建会覆盖同名文件。向已安装用户交付更新时，先修改 `version`，同步文档示例和测试预期，再打包并验证从旧版升级。同版本安装只校验已有插件，不会替换其内容。
+**版本由仓库维护**　[版本配置](.agents/kn/version.json)中的 `version` 同时用于 npm 包、单文件安装器和 Codex 插件。使用者无需改号。Codex 在提交分发变更前按[贡献指南](CONTRIBUTING.md)更新一次版本，修复和小改动递增补丁号，较大的兼容功能递增次版本号，不兼容变更递增主版本号。CI 比较实际产物并检查版本。仅修改未分发的内容无需升版。
 
 ## 维护与验证
 

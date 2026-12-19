@@ -4,7 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {expected} from './skills.mjs';
+import {expected,root} from './skills.mjs';
 import {report,issue,sandbox} from './fixture.mjs';
 import {build,packageFiles} from '../plugin/build.mjs';
 import {manage} from '../plugin/install.mjs';
@@ -20,10 +20,11 @@ test('插件带有本地清单、九条命令、协议、许可和插件版手�
   const files=packageFiles();
   const meta=JSON.parse(files['.codex-plugin/plugin.json']);
   assert.equal(meta.name,'kn');
-  assert.equal(meta.version,'1.0.1');
-  assert.equal(JSON.parse(files['kn/version.json']).version,'1.0.1');
-  assert.ok(files['kn/用户手册.md'].includes('kn-workflow-kit-1.0.1.tgz'));
-  assert.ok(files['kn/用户手册.md'].includes('kn-workflow-kit-1.0.2.tgz'));
+  const {version}=JSON.parse(fs.readFileSync(path.join(root,'.agents/kn/version.json')));
+  assert.equal(meta.version,version);
+  assert.equal(JSON.parse(files['kn/version.json']).version,version);
+  assert.ok(files['kn/用户手册.md'].includes('kn-workflow-kit.tgz'));
+  assert.ok(files['kn/用户手册.md'].includes('kn-workflow-kit.mjs'));
   assert.deepEqual(Object.keys(files).filter(p=>p.endsWith('SKILL.md')).sort(),names.map(n=>'skills/'+n+'/SKILL.md'));
   for(const name of names){
     const base='skills/'+name+'/';
