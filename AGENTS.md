@@ -6,5 +6,6 @@
 - 修改用户可见行为时，在同一变更中更新 [.agents/kn/用户手册.md](.agents/kn/用户手册.md) 和对应回归测试。尤其留意命令、参数、推荐顺序、合法状态、恢复、交互及验证规则。不要为纯内部重构制造文档变更。
 - Codex 提交前按[贡献指南](CONTRIBUTING.md)检查实际分发内容。若有变化，主动将 `.agents/kn/version.json` 中的 version 相对 PR 基准递增一次。修复、常规优化和随包文档调整递增补丁号，较大的兼容功能递增次版本号，不兼容变更递增主版本号。同一 PR 修订不重复升版，未分发的改动保持版本。运行 `node validation/version.mjs origin/main` 核对。
 - 手册中的命令表、状态表、场景标记和 Mermaid 图参与自动验证。改规则前用独立预期写回归测试，避免从实现生成一套自证的预期。
-- 提交前运行 `node --test validation/*.test.mjs`。改动技能时验证 `node validation/discovery.mjs`。手册变更还要按验证说明渲染全部图表。
+- 新增业务规则须补独立单元测试。修复缺陷先用失败测试复现，修改工作流同时验证规则与完整场景。覆盖率下降须在 PR 中说明原因并接受评审，不得为通过检查删除测试、排除核心脚本或下调门槛。
+- 提交前运行 `node --test validation/*.test.mjs` 和 `node validation/coverage.mjs`。改动技能时验证 `node validation/discovery.mjs`。手册变更还要按验证说明渲染全部图表。
 - 不提交 .kn、私有会话、凭据和本机配置。保持 .agents 可独立分发，不给使用者引入 Git 或额外 npm 依赖。以上协作约定只针对本仓库，不写入分发技能的行为指令。

@@ -8,6 +8,7 @@ import {expected,root} from './skills.mjs';
 import {report,issue,sandbox} from './fixture.mjs';
 import {build,packageFiles} from '../plugin/build.mjs';
 import {manage} from '../plugin/install.mjs';
+import {simulated} from './unit/simulated.mjs';
 
 const names=expected.map(s=>s.slice(3));
 function temp(ctx){
@@ -97,32 +98,6 @@ test('工作区隔离，旧任务能由插件接续，缓存不写入工作资�
   s.ok('done');
   assert.equal(fs.existsSync(s.at('.agents')),false);
 });
-
-function simulated(home){
-  let market,installed;
-  return (...args)=>{
-    if(args[0]==='marketplace'){
-      if(args[1]==='list')return {marketplaces:market?[{name:'kn-local',root:market}]:[]};
-      if(args[1]==='remove'){market=undefined;return {};}
-      market=args[2];
-      return {marketplaceName:'kn-local',installedRoot:market};
-    }
-    if(args[0]==='list')return {installed:installed?[installed]:[]};
-    if(args[0]==='remove'){installed=undefined;return {};}
-    assert.deepEqual(args,['add','kn@kn-local']);
-    const source=path.join(market,'plugins/kn');
-    const {version}=JSON.parse(fs.readFileSync(path.join(source,'.codex-plugin/plugin.json')));
-    const installedPath=path.join(home,'cache',version);
-    fs.mkdirSync(installedPath,{recursive:true});
-    for(const file of fs.readdirSync(source,{recursive:true})){
-      if(fs.statSync(path.join(source,file)).isDirectory())continue;
-      fs.mkdirSync(path.dirname(path.join(installedPath,file)),{recursive:true});
-      fs.copyFileSync(path.join(source,file),path.join(installedPath,file));
-    }
-    installed={pluginId:'kn@kn-local',installedPath,version,enabled:true,installed:true,source:{source:'local',path:source}};
-    return installed;
-  };
-}
 
 test('升级后安装缓存损坏时回退并重新验证上一版，随后可重试',ctx=>{
   const home=temp(ctx),cli=simulated(home);
