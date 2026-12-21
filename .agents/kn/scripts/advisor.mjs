@@ -3,6 +3,8 @@ import {rootOf} from './convergence.mjs';
 import {hash} from './workspace.mjs';
 import {compatible,record,load} from './panel.mjs';
 import {requireAnswered} from './questions.mjs';
+import {reported} from './runtime.mjs';
+import {threadWindow} from './threads.mjs';
 
 const blockers=t=>t.issues.filter(i=>i.phase==='plan' && i.level!=='P3' && i.status!=='closed');
 const current=t=>t.op?.action==='plan' && t.autoPlan?.advisor?.plan===t.plan?t.autoPlan.advisor:null;
@@ -54,7 +56,8 @@ export function advisorStep(t,stage,data){
       !t.reviews.some(r=>r.agent===agent || r.agents?.includes(agent)),'PA 不可复用主会话或评审者');
     compatible([main,runtime]);
     used.push(agent);
-    Object.assign(a,{agent,main,runtime,status:'registered',folder:'evidence/'+t.op.id});
+    Object.assign(a,{agent,main:reported(main),runtime:reported(runtime),threadWindow:threadWindow(t.op),
+      status:'registered',folder:'evidence/'+t.op.id});
     return;
   }
   check(agent && agent===a.agent,'PA 身份不符');
@@ -124,7 +127,7 @@ export function validateRevision(t,data){
     check(typeof response?.adopted==='boolean' && hasText(response.reason),'请记录 PA 建议是否采纳及理由');
     a.response=response;
   }
-  if(a.agent)data.runtime.advisor={...a.runtime,role:'PA',agent:a.agent,status:a.status};
+  if(a.agent)data.runtime.advisor={...reported(a.runtime),role:'PA',agent:a.agent,status:a.status,threadWindow:a.threadWindow};
   data.advisor=a;
 }
 

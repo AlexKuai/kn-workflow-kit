@@ -3,6 +3,8 @@ import {randomUUID} from 'node:crypto';
 import {check,hasText} from './rules.mjs';
 import {dirOf,safePath,hash,write} from './workspace.mjs';
 import {requireAnswered} from './questions.mjs';
+import {reported} from './runtime.mjs';
+import {threadWindow} from './threads.mjs';
 import {planningScope,validatePlanFinding} from './convergence.mjs';
 import {targets,activeItems,addVerification,validateChecks,verifyItems} from './verification.mjs';
 
@@ -74,7 +76,7 @@ function register(t,p,input,row,replace){
   check(hash(agent)!==t.owner && !used.includes(agent) && !t.reviews.some(x=>x.agent===agent || x.agents?.includes(agent)),
     '每次新评审必须新建独立子 Agent');
   if(!p.main){
-    p.main=input.main;
+    p.main=input.main && reported(input.main);
     if(p.planning && input.fullReview===true)
       p.planning={mode:'full',reason:'补充要求或影响范围不确定',history:p.planning.history,carry:{}};
     if(t.op.action==='review-code'){
@@ -95,7 +97,7 @@ function register(t,p,input,row,replace){
   compatible([p.main,input.main??p.main,...Object.values(p.members).map(x=>x.runtime),runtime]);
   if(existing)(p.replaced??=[]).push(existing);
   used.push(agent);
-  p.members[role]={role,agent,independent,runtime};
+  p.members[role]={role,agent,independent,runtime:reported(runtime),threadWindow:threadWindow(t.op)};
 }
 
 export function record(t,p,row,stage){
@@ -306,8 +308,8 @@ export function aggregate(t,data,unavailable){
   check(p?.conflicts && !data.review && !data.runtime.reviewer && !data.decisions?.length,'须先完成全部角色并汇总，不能用手写结论或追加决定替代');
   const members=Object.values(p.members);
   if(p.main)compatible([p.main,data.runtime.main,...members.map(m=>m.runtime)]);
-  data.runtime.reviewers=[...members,...(p.replaced??[])].map(({role,agent,runtime})=>({
-    ...runtime,role,agent,replaced:p.members[role].agent!==agent
+  data.runtime.reviewers=[...members,...(p.replaced??[])].map(({role,agent,runtime,threadWindow})=>({
+    ...reported(runtime),role,agent,threadWindow,replaced:p.members[role].agent!==agent
   }));
   const {votes,gaps,conflicts,cr5,tested,reports}=collect(t,p);
   let verdicts={};

@@ -26,7 +26,7 @@
 | 范围 | 模块 | 通过条件 |
 | --- | --- | --- |
 | P0 核心规则 | rules、auto-plan、convergence、panel、verification | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
-| P1 辅助模块 | advisor、questions、naming、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
+| P1 辅助模块 | advisor、questions、naming、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
 
 每项比例用五个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种状态与九条命令的权限矩阵，以及评审结论、自动循环、基线、收敛、身份、仲裁、网页、证据和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
 
@@ -47,6 +47,7 @@ CI 在 Ubuntu、Node.js 22 上单独执行覆盖率门禁，在 GitHub Actions �
 | `node --test validation/manual.test.mjs` | 核对章节、命令参数、状态、推荐顺序和案例，按实际脚本回放，评审使用预设数据 |
 | `node --test validation/naming.test.mjs` | 本地日期跨天、命名清理、原始需求、并发重名、归档及旧编号共存与恢复 |
 | `node --test validation/session.test.mjs` | 每次命令启动独立进程，模拟宿主标识，核对重开线程、新会话、暂停、归档、中断和标识缺失 |
+| `node --test validation/runtime.test.mjs` | 临时 SQLite 索引模拟主线程与评审者，验证来源、逐步归档、复查差异、替补、接管及缺失时的显示。需要支持内置 SQLite 的 Node.js |
 | `node --test validation/auto-plan.test.mjs` | 自动入口、步间恢复、审次上限、未决缺口、建议与移交、外部变化及手动命令隔离 |
 | `node --test validation/advisor.test.mjs` | 根因比较、顾问分阶段交付、身份和配置校验、问答约束、证据篡改与恢复 |
 | `node --test validation/convergence.test.mjs` | 规划基线与范围、历史关联、复审停滞、移交与重验、独立测试矩阵、恢复与旧契约 |

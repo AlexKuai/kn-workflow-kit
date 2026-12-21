@@ -4,6 +4,8 @@
 
 ## register / replace
 
+agent 填本轮原生线程 ID，只有路径时填宿主返回的完整路径，例如 `/root/pr1_ab12`。main 和各 runtime 只填本轮有效值、来源或 null。脚本独立匹配线程，禁止将默认配置、threadConfig 或 display 复制为本轮有效值。
+
 ```json
 {"main":{"model":null,"effort":null,"source":"本轮配置不可见"},"targets":["cli"],"browserImpact":{"decision":"not_applicable","reason":"仅独立命令行入口","evidence":"a.js 只由 bin 调用，页面无引用"},"members":[{"role":"CR1","agent":"实际子线程ID","independent":true,"runtime":{"model":null,"effort":null,"source":"继承，未核实"}}]}
 ```

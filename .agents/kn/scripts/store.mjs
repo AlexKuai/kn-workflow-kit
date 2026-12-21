@@ -4,7 +4,7 @@ import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { read, safePath, dirOf, write, hash, snapshot, changes } from './workspace.mjs';
 import { check, menu } from './rules.mjs';
-import { hints } from './runtime.mjs';
+import { hints, receipt } from './runtime.mjs';
 import {advisorInput} from './advisor.mjs';
 import { pendingQuestion } from './questions.mjs';
 import { isTaskId, nextId, taskLabel } from './naming.mjs';
@@ -146,6 +146,7 @@ export function result(t,extra={}) {
       ...(inspection.drift && {external:inspection.external, fingerprint:inspection.current.digest})}),
     ...(!t && {tasks:items.filter(x=>x.state!=='done').map(x=>({id:x.id,title:x.title,revision:x.revision,
       state:x.state,paused:!!x.paused,bound:!!x.owner,interrupted:!!x.op,updated:x.updated}))}),
-    configReference:hints(), next,...extra
+    ...(process.env.KN_CONFIG_DIAGNOSTICS==='1' && {configReference:hints()}),
+    next,...extra,runtime:extra.runtime??receipt()
   };
 }
