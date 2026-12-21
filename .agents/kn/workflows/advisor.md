@@ -9,7 +9,7 @@ PA 不是评审者，不能裁定、关闭问题或改动任何文件。每次�
 所有阶段均由主会话把以下对象单独写入 operation.payload，再执行 `CLI advisor <operation.id> register|first|final` 中的对应动作。每次成功后看返回的 autoPlan.advisor.status，不重发已完成步骤。
 
 1. pending 时用 spawn_agent 新建 PA，fork_turns="none"，默认继承本轮主会话模型与思考强度，不使用历史线程。只给角色职责、只读限制，先让其确认运行配置后等候。用真实身份和模型来源登记 register：
-   `{"agent":"真实身份","independent":true,"main":{"model":null,"effort":null,"source":"主会话依据"},"runtime":{"model":null,"effort":null,"source":"PA 依据"}}`。未知项用 null，不伪造。
+   `{"agent":"真实身份","independent":true,"main":{"model":null,"effort":null,"source":"主会话依据"},"runtime":{"model":null,"effort":null,"source":"PA 依据"}}`。agent 优先用原生线程 ID，只有路径时用宿主返回的完整角色路径。未知项用 null，不填入主会话或 PA 保存的线程配置。
 2. registered 时仅交付返回的 advisorInput、当前有效规划正文和必要源码、项目规则。去除修订说明、编号提示、倾向性文字。禁止访问任务目录、历史会话或其他人的报告。要求 PA 从可观察的失败独立推断根因及可能路线，由主会话保存 first：
    `{"agent":"真实身份","analysis":"独立分析原文"}`。
 3. first 成功后才将更新后的 advisorInput.attempts 及有关的以往失败做法、原建议与客观结果交给同一 PA。两阶段均不得交付主会话倾向、投票、其他 Agent 身份、剩余额度或整个 CLI 响应。比较实际可行的替代方案，只有一条时不虚构第二条。保存 final：

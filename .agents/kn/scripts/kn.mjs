@@ -4,6 +4,7 @@ import {beginAuto,advanceAuto} from './auto-plan.mjs';
 import {recordConvergence} from './convergence.mjs';
 import {implementation,checkArchive} from './verification.mjs';
 import { startPanel, panelStep, aggregate } from './panel.mjs';
+import {receipt} from './runtime.mjs';
 import { randomUUID } from 'node:crypto';
 import { authorize, check, hasText, inCode, review, revise } from './rules.mjs';
 import { hash, safePath, dirOf, read, snapshot, write } from './workspace.mjs';
@@ -128,6 +129,7 @@ function unavailable(t) {
   if(!op.panel)startPanel(t,env.changes,true);
   const data={runtime:{main:op.panel.main??{model:null,effort:null,source:'不可用'}}};
   const agents=aggregate(t,data,reason);
+  data.runtime=receipt(data.runtime,op.panel.roles);
   review(t,phase,data,agents);
   const file='reviews/'+t.reviews.length+'-'+phase+'.md';
   let body='# 评审未完成\n\n'+reason+'\n'+reviewSummary(t,data);
@@ -227,6 +229,8 @@ function finish(t) {
     if(data.review.planning)body=recordConvergence(t,data,body);
     name = 'reviews/' + t.reviews.length + '-' + phase + '.md';
   }
+  data.runtime=receipt({main:data.runtime.main,reviewers:op.panel && data.runtime.reviewers,
+    advisor:action==='plan' && data.runtime.advisor},op.panel?.roles);
   t.web = web;
   if(matrix)write(file(matrix.path),data.testMatrix);
   write(file(name),body);
@@ -349,6 +353,6 @@ try {
 } catch (e) {
   let state = {};
   try { if (hasSession) state = result(mine()); } catch { /* retain original diagnostic */ }
-  output({...state,error:e.message});
+  output({...state,runtime:state.runtime??receipt(),error:e.message});
   process.exitCode = 1;
 }
