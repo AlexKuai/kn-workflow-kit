@@ -51,7 +51,9 @@ test('离线单文件可复现，损坏的资源在写入前拒绝',ctx=>{
   assert.equal(fs.readFileSync(build(tmp),'utf8'),source);
   const home=path.join(tmp,'home');
   const cli=arg=>spawnSync(process.execPath,[file,arg],{cwd:tmp,encoding:'utf8',env:{...process.env,CODEX_HOME:home,PATH:''}});
-  assert.match(cli('--help').stdout,/setup.*install.*upgrade.*status.*uninstall/);
+  const help=cli('--help').stdout;
+  assert.match(help,/setup.*install.*upgrade.*status.*uninstall/);
+  assert.match(help,/setup +自动.*推荐[\s\S]*install +手动[\s\S]*upgrade +手动/);
   assert.equal(cli('wrong').status,1);
   fs.writeFileSync(file,source.replace("main('","main('X"));
   assert.match(cli('install').stderr,/完整性/);
@@ -102,16 +104,16 @@ test('工作区隔离，旧任务能由插件接续，缓存不写入工作资�
 test('升级后安装缓存损坏时回退并重新验证上一版，随后可重试',ctx=>{
   const home=temp(ctx),cli=simulated(home);
   const v1=packageFiles('1.0.0'),v2=packageFiles('1.0.1');
-  assert.throws(()=>manage(home,cli,'upgrade',v2),/先运行 kn install/);
+  assert.throws(()=>manage(home,cli,'upgrade',v2),/尚未安装，请执行 kn setup$/);
   manage(home,cli,'install',v1);
-  assert.throws(()=>manage(home,cli,'install',v2),/upgrade/);
+  assert.throws(()=>manage(home,cli,'install',v2),/已经安装，请执行 kn setup$/);
   const damaged=(...args)=>{
     const result=cli(...args);
     if(result.version==='1.0.1')fs.appendFileSync(path.join(result.installedPath,'skills/plan/SKILL.md'),'损坏');
     return result;
   };
   assert.throws(()=>manage(home,damaged,'upgrade',v2),/缓存校验失败.*已恢复 1\.0\.0/);
-  assert.match(manage(home,cli,'status',v2),/1\.0\.0.*kn upgrade/);
+  assert.match(manage(home,cli,'status',v2),/1\.0\.0.*kn setup$/);
   assert.match(manage(home,cli,'upgrade',v2),/1\.0\.1/);
   assert.throws(()=>manage(home,cli,'install',v1),/拒绝降级/);
 });
@@ -184,7 +186,7 @@ test('setup 首装、同版只查、升级与拒绝降级，保留手动命令',
   assert.match(await run(),/无需更新[\s\S]*验证通过/);
   assert.ok(calls.every(c=>c.startsWith('list') || c==='marketplace list'));
   assert.equal(installed(),before);
-  assert.throws(()=>manage(home,cli,'install',next),/kn upgrade/);
+  assert.throws(()=>manage(home,cli,'install',next),/已经安装，请执行 kn setup$/);
   assert.match(await run(next),/2\.0\.0 → 2\.0\.1[\s\S]*升级成功/);
   await assert.rejects(run(files),/拒绝降级.*2\.0\.1/);
   assert.equal(installed().version,'2.0.1');

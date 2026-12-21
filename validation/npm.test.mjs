@@ -10,6 +10,13 @@ import {isolatedNpm} from './npm-fixture.mjs';
 
 const {version}=JSON.parse(fs.readFileSync(path.join(root,'.agents/kn/version.json')));
 
+function checkGuidance(text,name){
+  for(const hint of ['未安装，请执行 kn setup','插件版本较旧，请执行 kn setup','版本一致，可执行 kn setup 完整验证']){
+    assert.ok(text.includes(hint),name+' 缺少提示 '+hint);
+  }
+  assert.doesNotMatch(text,/未安装，请执行 kn install|插件版本较旧，请执行 kn upgrade|若插件较旧，再执行 `kn upgrade`/,name);
+}
+
 function fixture(ctx){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kn npm 离线-'));
   ctx.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:4}));
@@ -34,12 +41,15 @@ test('离线 npm 包和单文件同版，不依赖安装脚本、网络或项目
   const guide=fs.readFileSync(path.join(packageDir,'README.md'),'utf8');
   assert.match(guide,/npm install -g --offline \.\/kn-workflow-kit\.tgz\nkn setup/);
   assert.match(guide,/kn upgrade/);
+  checkGuidance(guide,'npm 包说明');
   assert.doesNotMatch(guide,/https?:|\]\(\.agents/);
   const cli=fs.readFileSync(path.join(packageDir,'bin/kn.mjs'),'utf8');
   assert.ok(cli.startsWith('#!/usr/bin/env node\n'));
   assert.equal(cli.match(/main\('([^']+)'/)[1],fs.readFileSync(file,'utf8').match(/main\('([^']+)'/)[1]);
   assert.equal(kn('--version').trim(),version);
-  assert.match(kn('--help'),/kn setup.*install.*upgrade.*status.*uninstall/);
+  const help=kn('--help');
+  assert.match(help,/kn setup.*install.*upgrade.*status.*uninstall/);
+  assert.match(help,/setup +自动.*推荐[\s\S]*install +手动[\s\S]*upgrade +手动/);
   assert.match(kn('invalid',false),/用法/);
   assert.ok(!fs.existsSync(path.join(dir,'home')));
   uninstall();
@@ -73,6 +83,7 @@ test('README 和两版手册优先使用 setup，保留手动管理与客户端�
     ['插件手册',packageFiles()['kn/用户手册.md'],'### 3.4 从源码自行打包']
   ];
   for(const [name,doc,heading] of docs){
+    checkGuidance(doc,name);
     const [intro,rest]=doc.split(heading+'\n');
     const section=rest?.split(/^##+ /m)[0];
     assert.ok(section,name+' 缺少 '+heading);

@@ -114,17 +114,18 @@ $kn:done
 
 日常更新请先完成或暂停任务，再按上方快速安装步骤使用新版文件。仅运行 `kn setup` 会检查本机随包版本，不会联网下载更新。旧的带版本号安装包也能直接升级，无需先卸载。
 
-需要分步操作时，先安装或更新 npm 管理工具，再运行 `kn status` 并按下表判断。
+用 `kn --version` 查看管理工具版本。旧版命令可能仍提示手动安装或升级，请先用新版离线包更新 npm 管理工具。运行 `kn status` 可查看本机安装情况，以下是常见提示。
 
-| 终端输出 | 下一步 |
+| `kn status` 输出节选 | 下一步 |
 | --- | --- |
-| 未安装 | `kn install` 注册插件 |
-| 插件版本较旧 | `kn upgrade` 升级插件 |
-| 版本一致、已启用、技能 9/9 | 无需重装，可用 `kn setup` 验证 Codex 技能发现 |
+| 未安装，请执行 kn setup | 执行 `kn setup` 首次安装并验证 |
+| 插件版本较旧，请执行 kn setup | 执行 `kn setup` 升级并验证 |
+| 版本一致，可执行 kn setup 完整验证 | 无需重装。执行 `kn setup` 确认 Codex 能发现九个技能 |
 | 插件版本较新 | 换用相同或更高版本的管理工具，避免降级 |
-| 已停用、缓存校验失败或注册异常 | 保留现有文件，按手册第 3.6 节排查 |
+| 已停用 | 先在 Codex 中启用插件，再执行 `kn setup` |
+| 缓存校验失败、注册异常或备份残留 | 保留现有文件，按手册第 3.6 节排查 |
 
-手动安装或升级后再运行 `kn status`。用 `kn --version` 查看管理工具版本，`kn --help` 查看命令帮助。
+**可选的手动管理**　`kn install` 用于首次安装，`kn upgrade` 用于升级已安装的插件。两者均不执行 Codex 原生技能发现。需要完整验证时运行 `kn setup`。用 `kn --help` 查看命令帮助。
 
 完整卸载时先移除 Codex 插件和本地市场，再删除 npm 工具。项目的 `.kn` 会保留。
 
@@ -137,7 +138,7 @@ npm uninstall -g --offline kn-workflow-kit
 
 **找不到 kn 或命令同名**。先用 `npm prefix -g` 核对全局安装位置。Windows 将该目录、Ubuntu 和 macOS 将其 bin 子目录加入 PATH。用 PowerShell 的 `Get-Command kn` 或其他终端的 `command -v kn` 核对来源。若有命令冲突或权限受限，选择单文件安装。
 
-**CLI 和插件版本不同**。npm 只更新管理工具。运行 `kn status`，若插件较旧，再执行 `kn upgrade`。若先卸载了 npm 工具，重装同版 CLI 后仍可管理插件。离线安装无需公网源，模型推理仍使用 Codex 的配置。
+**CLI 和插件版本不同**　npm 只更新管理工具。运行 `kn status` 查看版本。若插件较旧，执行 `kn setup`。若管理工具较旧，先安装同版或更高版本的离线包。离线安装无需公网源，模型推理仍使用 Codex 的配置。
 
 **继续上次工作**　正常退出无需暂停。在原目录运行 `codex resume --last --approve-for-me --enable default_mode_request_user_input`，或在 Codex 中用 `/resume` 选回原对话。先发 `$kn:status`，若原任务仍绑定且没有中断，直接按回执继续。详见[任务管理](.agents/kn/用户手册.md#14-任务管理)。
 

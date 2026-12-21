@@ -23,6 +23,46 @@ function manager(ctx){
   return {home,cli,installed,run:(action,v)=>manage(home,cli,action,files(v))};
 }
 
+test('status 只查状态，未安装、旧版和同版均引导 setup，拒绝把新插件降级',ctx=>{
+  const {home,cli,run,installed}=manager(ctx);
+  const query=(...args)=>{
+    assert.ok(args[0]==='list' || args.join(' ')==='marketplace list');
+    return cli(...args);
+  };
+  query.skills=()=>assert.fail('状态查询不能启动技能发现');
+  const status=(v,command)=>manage(home,query,'status',files(v),command);
+  assert.equal(status('1.1.1'),'KN Workflow Kit · 未安装，请执行 kn setup');
+  assert.deepEqual(fs.readdirSync(home),[]);
+  assert.throws(()=>run('upgrade','1.1.1'),/尚未安装，请执行 kn setup$/);
+  run('install','1.1.0');
+  const before=structuredClone(installed());
+  assert.match(status('1.1.1'),/插件版本较旧，请执行 kn setup$/);
+  assert.match(status('1.1.0'),/版本一致，可执行 kn setup 完整验证$/);
+  assert.match(status('1.1.0','node local.mjs'),/可执行 node local\.mjs setup 完整验证$/);
+  assert.throws(()=>run('install','1.1.1'),/已经安装，请执行 kn setup$/);
+  assert.match(status('1.0.2'),/插件版本较新，请换用相同或更高版本的管理工具$/);
+  assert.doesNotMatch(status('1.0.2'),/setup/);
+  assert.deepEqual(installed(),before);
+});
+
+test('停用、备份残留或市场注册缺失时先排查，状态查询不引导无效的直接安装',ctx=>{
+  const {home,cli,run,installed}=manager(ctx);
+  run('install','1.1.0');
+  installed().enabled=false;
+  for(const version of ['1.1.0','1.1.1']){
+    assert.match(run('status',version),/已停用[\s\S]*请先在 Codex 中启用插件，再执行 kn setup$/);
+  }
+  assert.doesNotMatch(run('status','1.0.2'),/setup/);
+  assert.equal(installed().enabled,false);
+  installed().enabled=true;
+  const backup=path.join(home,'kn-workflow-kit.previous');
+  fs.mkdirSync(backup);
+  assert.match(run('status','1.1.1'),/请先检查 .*kn-workflow-kit\.previous$/);
+  fs.rmdirSync(backup);
+  cli('marketplace','remove');
+  assert.match(run('status','1.1.1'),/注册缺失，请核对 Codex 安装记录$/);
+});
+
 test('未安装时只允许安装，版本号按整数比较，跨十位与大版本不按字符串排序',async ctx=>{
   const {run,installed}=manager(ctx);
   assert.throws(()=>run('upgrade','1.0.0'),/尚未安装/);
