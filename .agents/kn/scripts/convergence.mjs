@@ -131,7 +131,7 @@ export function detectStall(t,roots,regressions){
   if(kind)return {kind,previousPlan:previous?.plan,previousRoots:prior,roots,regressions};
 }
 
-export function recordConvergence(t,data,body){
+export function recordConvergence(t,data){
   const r=data.review,last=t.reviews.at(-1);
   const versions=new Map(),roots=new Map();
   for(const v of t.reviews){
@@ -161,7 +161,7 @@ export function recordConvergence(t,data,body){
   const sizes={characters:text.length,acceptance:text.split(/^##\s+/m)
     .filter(section=>/验收|验证|测试/.test(section.split('\n')[0])).join('').length};
   const prior=t.reviews.slice(0,-1).findLast(v=>v.phase==='plan' && v.round===t.round && v.convergence);
-  const summary=last.convergence={
+  last.convergence={
     mode:r.planning.mode,basePlan:r.planning.basePlan,streak:versions.size,stalled:versions.size>=3,
     blockers:open.length,trend,roots:currentRoots,recurring,stall,...sizes,previousSize:prior?.convergence.characters,
     previousAcceptance:prior?.convergence.acceptance,
@@ -171,24 +171,4 @@ export function recordConvergence(t,data,body){
     reopened:r.findings.filter(f=>f.relation==='regression').length,duplicates:r.duplicates.length,
     transfers:r.transfers.map(v=>v.id),ready:!open.length && !last.gaps.length
   };
-  const lines=['','## 规划可实施性',summary.ready?'可进入实现':'尚未通过',
-    (summary.mode==='full'?'完整评审 · '+r.planning.reason:'聚焦复审 · 基线 v'+summary.basePlan)+
-    ' · 连续阻塞 '+summary.streak+' 版',
-    '旧项已解决 '+summary.resolved+'，仍待处理 '+summary.remaining+'，新增 '+summary.added+
-    '，回归 '+summary.reopened+'，衍生 '+summary.derived+'，重复或已拒绝 '+summary.duplicates];
-  for(const f of r.duplicates)lines.push('- '+f.related+' '+f.reason);
-  for(const v of r.transfers)lines.push('- '+v.id+' 移交 '+v.target+' · '+v.trigger+' → '+v.expected);
-  for(const i of open)if(i.requiredProperty)lines.push('- '+i.id+' 必须满足 '+i.requiredProperty+'。可选修复建议 '+i.fix);
-  if(stall)lines.push('提前停滞检测 · '+({repeat:'原根因全部保留',expanded:'原根因未减少且出现新根因',regression:'仲裁确认回归'})[stall.kind]+
-    ' · '+stall.previousRoots.join('、')+' → '+stall.roots.join('、'));
-  if(summary.stalled){
-    lines.push('','## 连续阻塞分析','各版阻塞数 '+trend.map(x=>'v'+x.plan+' '+(x.count??'历史未记录')).join(' → '),
-      '规划字符 '+(summary.previousSize??'未知')+' → '+sizes.characters+
-      '，验收章节字符 '+(summary.previousAcceptance??'未知')+' → '+sizes.acceptance);
-    for(const group of recurring)lines.push('- '+group.id+' 及关联根因阻塞 '+group.versions+' 版');
-    for(const i of open)lines.push('- '+i.id+' '+(i.related?'关联 '+i.related+' ':'')+
-      (i.roles??[]).join('、')+' · '+i.location+' · '+(i.beforeCode??i.impact));
-    lines.push('优先处理共同根因。可实施的测试组合交给实现验证，不能因次数自动通过。');
-  }
-  return body+'\n'+lines.join('\n')+'\n';
 }

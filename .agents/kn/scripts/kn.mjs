@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import {advisorStep,invalidateAdvisor,revisionQuestion,validateRevision} from './advisor.mjs';
 import {beginAuto,advanceAuto} from './auto-plan.mjs';
 import {recordConvergence} from './convergence.mjs';
+import {renderReview,renderArchive} from './review-output.mjs';
 import {implementation,checkArchive} from './verification.mjs';
 import { startPanel, panelStep, aggregate } from './panel.mjs';
 import {receipt} from './runtime.mjs';
@@ -89,8 +90,10 @@ function start(t,action,text) {
   if(action==='auto-plan'){
     action=beginAuto(t,text,env);
     if(!action){
+      const {review}=read(safePath(dirOf(t),t.autoPlan.existing+'.json'));
+      const reviewMarkdown=renderReview(review,t.reviews.at(-1),t.verificationItems??[]);
       save(t,'auto-ready',{report:t.autoPlan.existing});
-      return result(t);
+      return result(t,{reviewMarkdown});
     }
   }else delete t.autoPlan;
   openOperation(t,action,text,snap);
@@ -132,55 +135,22 @@ function unavailable(t) {
   data.runtime=receipt(data.runtime,op.panel.roles);
   review(t,phase,data,agents);
   const file='reviews/'+t.reviews.length+'-'+phase+'.md';
-  let body='# 评审未完成\n\n'+reason+'\n'+reviewSummary(t,data);
-  if(data.review.planning)body=recordConvergence(t,data,body);
+  const {body,reviewMarkdown}=reviewReport(t,data);
   write(safePath(dirOf(t),file),body);
   write(safePath(dirOf(t),file+'.json'),data);
   t.artifacts.push({action:op.action,path:file,hash:hash(body),round:t.round,plan:t.plan,code:t.code});
   delete t.op;
   advanceAuto(t,op.action,file);
   save(t,'review-unavailable',{reason,old:op});
-  return result(t,{incomplete:reason,completed:file,runtime:data.runtime});
+  return result(t,{incomplete:reason,completed:file,runtime:data.runtime,reviewMarkdown});
 }
 
-function reviewSummary(t,data){
-  const {members,findings,browserImpact:impact,targets}=data.review;
-  const lines=['','## 核对记录',t.state];
-  for(const {role,first,final} of Object.values(members)){
-    lines.push('- '+role+' '+(first?'[初审](../'+first.path+')':'初审未完成')+
-      ' · '+(final?'[复核](../'+final.path+')':'复核未完成'));
-  }
-  if(impact){
-    const roles=data.review.roles;
-    const submitted=roles.filter(role=>members[role]?.final).length;
-    lines.push('','## 实际效果验证','- 固定评审者已提交终稿 '+submitted+'/'+roles.length,
-      '- 验证入口 '+(targets?.join('、')||'未登记'),
-      '- '+(impact.required?'需要':'无需')+' Playwright'+(impact.ran?'，已有实测记录':impact.required?'，缺少实测':''));
-    if(impact.explicit)lines.push('- 已登记 Playwright 入口');
-    if(impact.old.length)lines.push('- 网页问题复核 '+impact.old.join('、'));
-    if(impact.finding)lines.push('- 评审发现涉及网页');
-    for(const [label,a] of [['主会话',impact.main],...(impact.replaced??[]).map(v=>['原 CR5 初审',v]),
-      ['CR5 初审',impact.CR5],['CR5 复核',impact.followup]]){
-      if(a)lines.push('- '+label+' '+a.decision+' · '+a.reason+' · '+a.evidence);
-    }
-    for(const proof of members.CR5?.proofs??[]){
-      lines.push('- [实测证据 '+proof.path.split('/').at(-1)+'](../'+proof.path+')');
-    }
-  }
-  if(data.review.verificationItems?.length){
-    lines.push('','## 移交验证结果');
-    for(const v of data.review.verificationItems){
-      const label={verified:'已验证',pending:'待验证',retired:'不再适用'}[v.status];
-      lines.push('- '+v.id+' '+label+' · '+v.target+' · '+v.expected);
-      for(const role of v.roles)lines.push('  - '+role+' '+(v.proof?.[role]?.evidence??'缺少依据'));
-    }
-  }
-  if(impact)lines.push('','## 发现与缺口');
-  for(const f of findings.toSorted((a,b)=>a.level.localeCompare(b.level))){
-    lines.push('- '+f.id+' '+f.level+' '+f.roles.join('、')+' · '+f.location+' · '+f.evidence);
-  }
-  for(const gap of t.reviews.at(-1).gaps)lines.push('- 缺口 '+gap);
-  return lines.join('\n')+'\n';
+function reviewReport(t,data,notes){
+  const last=t.reviews.at(-1);
+  if(data.review.planning)recordConvergence(t,data);
+  const items=data.review.verificationItems??t.verificationItems??[];
+  const reviewMarkdown=renderReview(data.review,last,items);
+  return {reviewMarkdown,body:renderArchive(reviewMarkdown,data,last,notes,t.id)};
 }
 
 function finish(t) {
@@ -202,7 +172,7 @@ function finish(t) {
     t.decisions.push(...data.decisions);
   }
   const web = t.web || env.current.web || op.web || data.web === true;
-  let name,matrix;
+  let name,matrix,reviewMarkdown;
   if (action === 'plan') {
     const target=planTarget(t);
     check(data.scopeChanged===undefined || typeof data.scopeChanged==='boolean','scopeChanged 必须是布尔值');
@@ -226,12 +196,11 @@ function finish(t) {
     const phase = action.slice('review-'.length);
     const agents=aggregate(t,data);
     review(t,phase,data,agents);
-    body+=reviewSummary(t,data);
-    if(data.review.planning)body=recordConvergence(t,data,body);
     name = 'reviews/' + t.reviews.length + '-' + phase + '.md';
   }
   data.runtime=receipt({main:data.runtime.main,reviewers:op.panel && data.runtime.reviewers,
     advisor:action==='plan' && data.runtime.advisor},op.panel?.roles);
+  if(action.startsWith('review-'))({body,reviewMarkdown}=reviewReport(t,data,body));
   t.web = web;
   if(matrix)write(file(matrix.path),data.testMatrix);
   write(file(name),body);
@@ -250,7 +219,7 @@ function finish(t) {
     if(next==='review-plan')startPanel(t,env.changes);
   }
   save(t,'finish',{action,id:op.id,path:name,runtime:data.runtime});
-  return result(t,{completed:name,runtime:data.runtime});
+  return result(t,{completed:name,runtime:data.runtime,reviewMarkdown});
 }
 
 function stop(t,action) {

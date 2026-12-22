@@ -15,8 +15,10 @@ agent 填本轮原生线程 ID，只有路径时填宿主返回的完整路径�
 ## first
 
 ```json
-{"members":[{"role":"CR1","agent":"实际子线程ID","summary":"独立检查范围、原始证据、反例和未验证点","findings":[{"key":"integer-limit","level":"P1","location":"a.js:2","evidence":"输入、预期、实测","impact":"影响","fix":"建议"}]}]}
+{"members":[{"role":"CR1","agent":"实际子线程ID","summary":"独立检查范围、原始证据、反例和未验证点","findings":[{"key":"integer-limit","level":"P1","title":"大整数加倍丢失精度","description":"输入在计算前被舍入","trigger":"输入超过安全整数范围的奇数","location":"a.js:2","evidence":"输入 9007199254740993，预期 18014398509481986，实际 18014398509481984","impact":"输出金额错误","fix":"按十进制整数精确计算"}]}]}
 ```
+
+每个发现写简短中文 title、具体问题 description、位置 location、评审证据 evidence、影响 impact 和建议 fix。阻塞必须写明真实触发条件 trigger，建议有适用条件时也写。标题不含编号、等级或 Markdown。证据给出可复核的输入、预期与事实，字段简明，不堆叠整段日志。初审、复核均保留这些字段，原始证据另存。旧报告缺项不补造。
 
 key 是角色内唯一的简短根因代号，只用字母、数字、点、下划线或连字符，最长 100。首次不附旧项 id。零发现写空数组。登记后可用 `CLI ask <operation.id> --roles=CR1,CR2 text "问题" "首选" "备选"`，实际可用方式按统一协议选择。
 
@@ -52,4 +54,4 @@ CR4 无需 run。失败写 result=fail、evidence 和 key，必须对应本人�
 
 ## finish
 
-将统一报告写入 operation.draft。用 `{"runtime":{"main":{"model":null,"effort":null,"source":"实际来源"}}}` 替换 payload，运行 `CLI finish <operation.id>`。不自行提交 review、reviewer 或新决定。脚本生成 review 和 runtime.reviewers。若未能完成固定角色，改用 unavailable 并保留证据。
+将补充分析写入 operation.draft，无补充写“无”。不要在草稿中另写发现、统计表、推理配置和菜单。用 `{"runtime":{"main":{"model":null,"effort":null,"source":"实际来源"}}}` 替换 payload，运行 `CLI finish <operation.id>`。不自行提交 review、reviewer 或新决定。脚本生成 review、runtime.reviewers、归档报告和回执正文 reviewMarkdown。若未能完成固定角色，改用 unavailable 并保留证据。

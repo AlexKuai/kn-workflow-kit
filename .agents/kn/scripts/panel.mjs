@@ -119,6 +119,7 @@ function validateFindings(row){
   for(const f of row.findings){
     check(validKey(f.key) && !keys.has(f.key) && /^P[0-3]$/.test(f.level) &&
       ['location','evidence','impact','fix'].every(k=>hasText(f[k])),'发现须有唯一根因 key、等级、位置、证据、影响和修复建议');
+    check(['title','description','trigger'].every(k=>f[k]==null || hasText(f[k])),'标题、描述和触发条件须为非空文本');
     check(f.browser==null || typeof f.browser==='boolean','browser 必须为布尔值');
     keys.add(f.key);
   }
@@ -319,7 +320,7 @@ export function aggregate(t,data,unavailable){
     load(t,p.members.AR.first);
     const ar=report(t,p.members.AR,'final');
     if(!ar.complete)gaps.push('AR '+ar.gap);
-    else verdicts=ar.verdicts;
+    else verdicts=Object.fromEntries(conflicts.map(key=>[key,ar.verdicts[key]]));
   }
   const findings=[],resolved={},duplicates=[],transfers=[];
   for(const [key,list] of votes){
@@ -337,11 +338,13 @@ export function aggregate(t,data,unavailable){
       }
     }
     if(chosen.f){
-      const {level,location,evidence,impact,fix}=chosen.f;
+      const {level,title,description,location,evidence,impact,fix}=chosen.f;
       const browser=list.some(v=>v.f?.browser);
       const {refs,trigger,beforeCode,requiredProperty,related,relation,reason,decision}=chosen.f;
-      const f={key,level,location,evidence,impact,fix,...(browser?{browser}:{}),roles:[...new Set(list.map(v=>v.role))],
-        ...(p.planning?{refs,trigger,beforeCode,requiredProperty,related,relation,reason,decision,rootKey:chosen.f.key}:{}),
+      // 提交关闭依据或撤回反证的角色不算作该发现的来源。
+      const roles=[...new Set(list.filter(v=>v.f).map(v=>v.role))];
+      const f={key,level,title,description,trigger,location,evidence,impact,fix,roles,...(browser?{browser}:{}),
+        ...(p.planning?{refs,beforeCode,requiredProperty,related,relation,reason,decision,rootKey:chosen.f.key}:{}),
         ...(p.old.includes(key)?{id:key}:{})};
       if(p.planning && ['duplicate','rejected'].includes(relation)){
         duplicates.push(f);
@@ -374,6 +377,10 @@ export function aggregate(t,data,unavailable){
       for(const id of impact.old)delete resolved[id];
     }
   }
-  data.review={...p,findings,resolved,gaps,...(p.planning?{duplicates,transfers}:{})};
+  const completedRoles=reports.filter(row=>row.complete).map(row=>row.role);
+  const previous=Object.fromEntries(t.issues.filter(i=>p.old.includes(i.id))
+    .map(i=>[i.id,{level:i.level,title:i.title||i.location}]));
+  data.review={...p,findings,resolved,gaps,completedRoles,verdicts,previous,
+    ...(p.planning?{duplicates,transfers}:{runs:cr5?.runs??[]})};
   return data.runtime.reviewers.map(m=>m.agent);
 }

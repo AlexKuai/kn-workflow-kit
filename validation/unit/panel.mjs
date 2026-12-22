@@ -87,6 +87,21 @@ test('[仲裁] 同源合并后阻塞与建议冲突，显式裁定或保留缺�
   assert.throws(()=>send('reconcile',{}),/仅汇总一次/);
 });
 
+test('回执采用仲裁选中的描述，不把提出反证的评审者计作来源',()=>{
+  const {review,send,arbitrate,result}=group('plan',t=>{
+    t.issues=[{id:'F1',phase:'plan',status:'open',level:'P2',location:'第 2 节'}];
+  });
+  const f={...finding('A'),title:'金额取整',description:'分值被舍弃'};
+  review({PR1:[f]},{PR1:{findings:[{...f,id:'F1'}]},PR2:{resolved:{F1:'已调整'}}});
+  send('reconcile',{});
+  arbitrate({F1:{choice:'PR1',evidence:'仍能触发'}});
+  const r=result();
+  assert.deepEqual(r.findings[0].roles,['PR1']);
+  assert.equal(r.findings[0].description,'分值被舍弃');
+  assert.deepEqual(r.previous.F1,{title:'第 2 节',level:'P2'});
+  assert.equal(r.verdicts.F1.evidence,'仍能触发');
+});
+
 test('已关闭问题回归恢复原编号和旧证据，重复建议单列，旧阻塞移交须经仲裁',()=>{
   const {t,review,send,arbitrate,result}=group('plan',t=>{
     t.issues=[{id:'F1',key:'精度',phase:'plan',status:'closed',proof:'旧依据'},

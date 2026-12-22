@@ -92,6 +92,8 @@ test('工作区隔离，旧任务能由插件接续，缓存不写入工作资�
   s.finish(report([issue('P1')]));
   s.finish(undefined,{handled:{F1:'使用 BigInt'},revisions:{F1:{kind:'technical'}}});
   const ready=s.finish(report([],{resolved:{F1:'满足精度'}}));
+  assert.match(ready.reviewMarkdown,/阻塞问题（0）\n\n无[\s\S]*F1.*已解决.*满足精度/);
+  assert.equal(s.ok('auto-plan').reviewMarkdown,ready.reviewMarkdown);
   assert.equal(ready.next[0].command,'$kn:code');
   assert.match(ready.next.find(x=>x.command==='$kn:auto-plan').description,/无补充时复用.*v2/);
   assert.match(ready.next.find(x=>x.command==='$kn:plan').description,/第 1 轮.*v3/);
@@ -99,7 +101,9 @@ test('工作区隔离，旧任务能由插件接续，缓存不写入工作资�
   assert.equal(ready.code,0);
   assert.equal(s.doCode().next[0].command,'$kn:review-code');
   s.ok('review-code');
-  assert.equal(s.finish(report()).next[0].command,'$kn:done');
+  const reviewed=s.finish(report());
+  assert.equal(reviewed.next[0].command,'$kn:done');
+  assert.match(reviewed.reviewMarkdown,/非阻塞建议（0）\n\n无[\s\S]*实际效果验证/);
   s.ok('done');
   assert.equal(fs.existsSync(s.at('.agents')),false);
 });
