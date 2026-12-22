@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {beginAuto,advanceAuto} from '../../.agents/kn/scripts/auto-plan.mjs';
 import {planningScope,validateBaseline,validatePlanFinding,rootOf,detectStall,recordConvergence} from '../../.agents/kn/scripts/convergence.mjs';
+import {renderReview} from '../../.agents/kn/scripts/review-output.mjs';
 import {task,finding,plan,baseline,artifact} from './fixture.mjs';
 
 test('自动入口区分新增内容、修订、待复核、可复用结论及外部变化',()=>{
@@ -153,16 +154,18 @@ test('连续三版统计跳过缺口和同版复核，建议及已关闭项不�
   const review={planning:{mode:'focused',basePlan:2},resolved:{F3:'已改'},old:['F1','F3'],
     findings:[{id:'F1'},{id:'F4',relation:'derived'},{id:'F5',relation:'regression'}],
     duplicates:[{related:'F2',reason:'已处理'}],transfers:[{id:'V1',target:'cli',trigger:'负数',expected:'正确'}]};
-  const text=recordConvergence(t,{review},'报告');
+  recordConvergence(t,{review});
+  const text=renderReview({...review,roles:[],members:{},findings:review.findings.map(f=>({...f,level:'P1'}))},
+    t.reviews.at(-1),review.transfers);
   const c=t.reviews.at(-1).convergence;
   assert.deepEqual(c.trend,[1,2,3].map(plan=>({plan,count:1})));
   assert.deepEqual(c.recurring,[{id:'F1',versions:3}]);
   assert.deepEqual([c.ready,c.stalled,c.derived,c.reopened,c.remaining],[false,true,1,1,1]);
   assert.match(text,/连续阻塞分析/);
-  assert.match(text,/V1 移交 cli/);
+  assert.match(text,/移交实现验证项[\s\S]*V1.*cli/);
   t.issues=[];
   t.reviews.push({...blocked(4),outcome:'pass'});
-  recordConvergence(t,{review:{...review,planning:{mode:'full',reason:'首次'},findings:[]}},'报告');
+  recordConvergence(t,{review:{...review,planning:{mode:'full',reason:'首次'},findings:[]}});
   assert.equal(t.reviews.at(-1).convergence.ready,true);
   assert.equal(t.reviews.at(-1).convergence.streak,0);
 });

@@ -78,10 +78,11 @@ export function review(t,phase,data,agents) {
     }
     seen.add(item.id);
     if (item.phase !== phase) item.origin = item.phase;
-    Object.assign(item, { phase, level:f.level, location:f.location, evidence:f.evidence,
+    Object.assign(item, { phase, level:f.level, title:f.title, description:f.description, trigger:f.trigger,
+      location:f.location, evidence:f.evidence,
       impact:f.impact, fix:f.fix, roles:f.roles, status:'open' });
     if(r.planning){
-      Object.assign(item,{key:f.rootKey,refs:f.refs,trigger:f.trigger,beforeCode:f.beforeCode,
+      Object.assign(item,{key:f.rootKey,refs:f.refs,beforeCode:f.beforeCode,
         requiredProperty:f.requiredProperty});
       // 沿用旧编号时保留原衍生链。回归重开同一个 F，不能形成指向自己的父链。
       if(f.relation && !(f.relation==='regression' && item.relation==='derived'))

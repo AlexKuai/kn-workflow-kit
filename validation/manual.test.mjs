@@ -47,6 +47,15 @@ test('手册目录、章节、相对链接和场景标记可用',()=>{
   assert.equal(scenarios.size,manual.match(/<!-- 场景 /g).length);
 });
 
+test('手册列明两类评审的独立问题模板与移交、复用和不完整评审',()=>{
+  const section=manual.split('### 评审结束后怎样定位问题\n')[1].split('### 独立规划顾问')[0];
+  assert.match(section,/复用可靠结论.*不新增评审次数/);
+  assert.match(section,/阻塞问题（1）[\s\S]*🔴 F2 · P1[\s\S]*修复建议[\s\S]*非阻塞建议（1）[\s\S]*🔵 F1 · P3[\s\S]*改进建议/);
+  assert.match(section,/必须在实现前解决的原因.*修订必须满足的条件/);
+  assert.match(section,/V 项.*不计入普通建议/);
+  assert.match(section,/评审未完成.*未核实的旧项仍然保留/);
+});
+
 test('手册区分 CLI 恢复入口与任务恢复，覆盖原线程和解绑情形',()=>{
   const section=manual.split('### 日常启动、关闭与恢复会话\n')[1]?.split(/^##+ /m)[0];
   assert.ok(section);
