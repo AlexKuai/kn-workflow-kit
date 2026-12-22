@@ -3,7 +3,8 @@ import path from 'node:path';
 import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { read, safePath, dirOf, write, hash, snapshot, changes } from './workspace.mjs';
-import { check, menu } from './rules.mjs';
+import { check } from './rules.mjs';
+import { nextCommands } from './guidance.mjs';
 import { hints, receipt } from './runtime.mjs';
 import {advisorInput} from './advisor.mjs';
 import { pendingQuestion } from './questions.mjs';
@@ -132,9 +133,10 @@ export function view(t,inspection) {
 export function result(t,extra={}) {
   const items = t ? [] : all().sort((a,b)=>b.updated.localeCompare(a.updated));
   const last = items.find(x=>x.lastSession === session);
+  const unfinished = items.filter(x=>x.state!=='done');
   const inspection = t ? inspect(t) : null;
   const active = view(t,inspection);
-  const next = menu(active, !t && last?.paused);
+  const next = nextCommands(t,{active,inspection,paused:!t && last?.paused,hasTasks:unfinished.length>0});
   return {
     task:t?.id ?? null, title:t?.title, state:active?.state ?? 'idle', round:t?.round, plan:t?.plan, code:t?.code,
     revision:t?.revision, autoPlan:active?.autoPlan, advisorInput:t?advisorInput(t):undefined, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
@@ -144,7 +146,7 @@ export function result(t,extra={}) {
     web:t ? t.web || inspection.current.web : undefined,
     ...(inspection && {changes:inspection.changes,planChanged:inspection.planChanged,
       ...(inspection.drift && {external:inspection.external, fingerprint:inspection.current.digest})}),
-    ...(!t && {tasks:items.filter(x=>x.state!=='done').map(x=>({id:x.id,title:x.title,revision:x.revision,
+    ...(!t && {tasks:unfinished.map(x=>({id:x.id,title:x.title,revision:x.revision,
       state:x.state,paused:!!x.paused,bound:!!x.owner,interrupted:!!x.op,updated:x.updated}))}),
     ...(process.env.KN_CONFIG_DIAGNOSTICS==='1' && {configReference:hints()}),
     next,...extra,runtime:extra.runtime??receipt()

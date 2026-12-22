@@ -13,7 +13,7 @@ const skills=['plan','auto-plan','review-plan','code','review-code','status','pa
 
 // 只收录明确分发的文件，避免把本地任务、开发配置或临时脚本放入离线包。
 const resources={
-  scripts:'advisor auto-plan convergence kn layout naming panel questions rules runtime store threads verification workspace'.split(' ').map(s=>s+'.mjs'),
+  scripts:'advisor auto-plan convergence guidance kn layout naming panel questions rules runtime store threads verification workspace'.split(' ').map(s=>s+'.mjs'),
   workflows:'advisor auto-plan code plan protocol recovery review'.split(' ').map(s=>s+'.md'),
   reviewers:'browser code convergence independent plan'.split(' ').map(s=>s+'.md'),
   templates:['panel.md','result.md'],

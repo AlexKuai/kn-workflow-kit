@@ -89,6 +89,31 @@ test('逐项核对手册 14 种情形下的白名单、推荐项及参数规则'
   }
 });
 
+test('手册的首次规划、同轮 v13 和实现后换轮菜单与真实脚本回执逐行一致',ctx=>{
+  const s=sandbox(ctx);
+  function compare(result,commands){
+    const lines=result.next.filter(x=>!commands || commands.includes(x.command)).map(x=>{
+      const title=[x.recommended?'⭐':'•',x.command,x.argument].filter(Boolean).join(' ');
+      return title+'\n   '+x.description.replaceAll('\n','\n   ');
+    });
+    assert.equal(lines.length,commands?.length??6);
+    assert.ok(manual.includes(lines.join('\n')),lines.join('\n'));
+  }
+  compare(s.doPlan());
+  for(let version=2;version<=13;version++){
+    s.ok('plan','补充验收条件');
+    assert.equal(s.finish().plan,version);
+  }
+  s.ok('review-plan');
+  const passed=s.finish(report());
+  const commands=['$kn-plan','$kn-auto-plan'];
+  compare(passed,commands);
+  compare(s.doCode(),commands);
+  s.ok('plan','增加切换动画');
+  const next=s.finish();
+  assert.deepEqual([next.task,next.round,next.plan,next.code],[passed.task,2,14,1]);
+});
+
 const scenarios=new Map([...manual.matchAll(/<!-- 场景 (\w+) -->\n```text\n([\s\S]+?)\n```/g)]
   .map(([,name,body])=>[name,body.split('\n')]));
 // Each step independently specifies the expected result. ! means refusal without changes.
