@@ -25,6 +25,13 @@ export const required = t => !t || inCode(t) || t.state === 'plan-changed' || !t
 
 const autoRequired=t=>!t || inCode(t) || t.state==='plan-changed';
 
+// 从持久化阶段计算下一份规划。临时显示的 plan-changed 可能覆盖实现阶段。
+export function planTarget(t){
+  if(!t)return {round:1,plan:1};
+  const startRound=!t.round || inCode(t);
+  return {round:startRound?t.round+1:t.round,plan:t.plan+1};
+}
+
 export function menu(t, paused = false) {
   const state = !t ? paused ? 'paused' : 'idle' : t.op ? 'interrupted' : t.state;
   const actions = [...routes[state]];

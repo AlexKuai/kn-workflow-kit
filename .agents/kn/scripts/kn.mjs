@@ -6,7 +6,7 @@ import {implementation,checkArchive} from './verification.mjs';
 import { startPanel, panelStep, aggregate } from './panel.mjs';
 import {receipt} from './runtime.mjs';
 import { randomUUID } from 'node:crypto';
-import { authorize, check, hasText, inCode, review, revise } from './rules.mjs';
+import { authorize, check, hasText, planTarget, review, revise } from './rules.mjs';
 import { hash, safePath, dirOf, read, snapshot, write } from './workspace.mjs';
 import { ask, answer, requireAnswered } from './questions.mjs';
 import { session, hasSession, now, all, create, save, inspect, locked, result, view, setHead } from './store.mjs';
@@ -204,16 +204,17 @@ function finish(t) {
   const web = t.web || env.current.web || op.web || data.web === true;
   let name,matrix;
   if (action === 'plan') {
+    const target=planTarget(t);
     check(data.scopeChanged===undefined || typeof data.scopeChanged==='boolean','scopeChanged 必须是布尔值');
     if(data.testMatrix!==undefined){
       check(hasText(data.testMatrix),'testMatrix 必须是非空 Markdown');
-      matrix={path:'plans/v'+(t.plan+1)+'.tests.md',hash:hash(data.testMatrix)};
+      matrix={path:'plans/v'+target.plan+'.tests.md',hash:hash(data.testMatrix)};
     }
-    if (!t.round || inCode(t)) t.round++;
-    if (op.input) t.requirements.push('## R' + t.round + ' / v' + (t.plan+1) + '\n\n' + op.input);
-    if (['coded','code-incomplete'].includes(t.state)) t.history.push({at:now(),event:'code-review-not-passed',round:t.round-1});
+    if (op.input) t.requirements.push('## R' + target.round + ' / v' + target.plan + '\n\n' + op.input);
+    if (['coded','code-incomplete'].includes(t.state)) t.history.push({at:now(),event:'code-review-not-passed',round:t.round});
     revise(t,'plan',data);
-    name = 'plans/v'+ (++t.plan) + '.md';
+    Object.assign(t,target);
+    name = 'plans/v'+t.plan+'.md';
     // A new plan may legitimately supersede an earlier one. Code issues remain open.
   } else if (action === 'code') {
     check(hasText(data.tests),'缺少测试结果或未能运行的具体原因');

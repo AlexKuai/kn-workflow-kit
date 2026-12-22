@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {all,create,save,locked,inspect,setHead,view,session} from '../../.agents/kn/scripts/store.mjs';
+import {all,create,save,locked,inspect,setHead,view,session,result} from '../../.agents/kn/scripts/store.mjs';
 import {base,root,changes,snapshot,read,write,safePath} from '../../.agents/kn/scripts/workspace.mjs';
 import {location,plan,artifact} from './fixture.mjs';
 
@@ -46,6 +46,35 @@ test('并发占锁被拒、异常后主动释放，外部锁不被抢占',()=>{
   assert.throws(()=>locked(()=>{}),/跨主机/);
   assert.deepEqual(read(lock),other);
   assert.throws(()=>safePath('tasks','..','..','outside'),/越界/);
+});
+
+test('回执按工作区变化调整菜单，恢复提示只计算未归档的任务',ctx=>{
+  const extra={runtime:{main:{model:null,effort:null,source:'未知'}}};
+  const t=create('检查金额');
+  Object.assign(t,{state:'code-pass',round:2,plan:4,code:3});
+  t.issues.push({phase:'plan',level:'P3',status:'open'});
+  plan(t);
+  save(t,'完成评审');
+  const before=fs.readFileSync(location(t,'task.json'));
+  const complete=result(t,extra);
+  assert.equal(complete.next[0].command,'$kn-done');
+  assert.match(complete.next[0].description,/保留.*建议/);
+  file(ctx,'external.js','外部变化');
+  const changed=result(t,extra);
+  assert.equal(changed.state,'coded');
+  assert.equal(changed.next[0].command,'$kn-review-code');
+  assert.match(changed.next.find(x=>x.command==='$kn-plan').description,/第 3 轮.*v5.*\n.*未通过评审/);
+  assert.deepEqual(fs.readFileSync(location(t,'task.json')),before);
+
+  const archived=create('历史任务');
+  Object.assign(archived,{state:'done',owner:null});
+  save(archived,'归档');
+  Object.assign(t,{owner:null,lastSession:session,paused:true});
+  save(t,'暂停');
+  const paused=result(null,extra);
+  assert.deepEqual(paused.tasks.map(x=>x.id),[t.id]);
+  assert.equal(paused.next[0].command,'$kn-resume');
+  assert.match(paused.next[0].description,/恢复未结束的任务/);
 });
 
 test('快照识别网页，敏感内容、大文件和二进制仅记录摘要，外改与累计修改分开',ctx=>{

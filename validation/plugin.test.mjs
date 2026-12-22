@@ -78,6 +78,7 @@ test('工作区隔离，旧任务能由插件接续，缓存不写入工作资�
   const resumed=call(one.at(),'resume',task);
   assert.equal(resumed.plan,1);
   assert.equal(resumed.next[0].command,'$kn:review-plan');
+  assert.match(resumed.next[0].description,/四位.*评审规划 v1/);
   assert.ok(resumed.next.every(n=>n.command.startsWith('$kn:')));
   assert.equal(call(two,'status').task,null);
   const auto=call(two,'auto-plan','第二个需求');
@@ -92,6 +93,8 @@ test('工作区隔离，旧任务能由插件接续，缓存不写入工作资�
   s.finish(undefined,{handled:{F1:'使用 BigInt'},revisions:{F1:{kind:'technical'}}});
   const ready=s.finish(report([],{resolved:{F1:'满足精度'}}));
   assert.equal(ready.next[0].command,'$kn:code');
+  assert.match(ready.next.find(x=>x.command==='$kn:auto-plan').description,/无补充时复用.*v2/);
+  assert.match(ready.next.find(x=>x.command==='$kn:plan').description,/第 1 轮.*v3/);
   assert.equal(ready.autoPlan.reviews,2);
   assert.equal(ready.code,0);
   assert.equal(s.doCode().next[0].command,'$kn:review-code');
