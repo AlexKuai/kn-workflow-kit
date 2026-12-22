@@ -90,7 +90,7 @@ function compare(values,members,roles){
 // 只接收已登记的角色，逐步归档。管理命令不回查历史角色。
 export function receipt({main={source:'未知'},reviewers,advisor}={},roles=[],read=sample){
   const members=reviewers??(advisor?[advisor]:[]);
-  if(advisor)roles=['PA'];
+  if(advisor)roles=[advisor.role??'PA'];
   let values=read(members);
   let comparison;
   if(roles.length){

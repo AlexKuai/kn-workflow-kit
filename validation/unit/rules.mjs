@@ -4,30 +4,33 @@ import {menu,authorize,review,revise} from '../../.agents/kn/scripts/rules.mjs';
 import {finding,task} from './fixture.mjs';
 
 // 预期独立于 routes、手册及菜单返回值。首项为推荐，! 为必填，? 为可选。
-const commands=['plan','auto-plan','review-plan','code','review-code','pause','resume','status','done'];
+const commands=['explore','plan','auto-plan','review-plan','code','review-code','pause','resume','status','done'];
 const matrix={
-  idle:'plan! resume? auto-plan! status',
-  paused:'resume? plan! auto-plan! status',
+  idle:'plan! resume? auto-plan! explore! status',
+  paused:'resume? plan! auto-plan! explore! status',
+  exploring:'explore? status pause?',
+  'explore-ready':'plan? auto-plan? explore? status pause?',
   interrupted:'resume? pause? status',
   'plan-changed':'plan! auto-plan! status pause?',
-  planned:'review-plan? plan! code? auto-plan? status pause?',
-  'plan-pass':'code? plan! review-plan? auto-plan? status pause?',
-  'plan-advice':'plan? code? review-plan? auto-plan? status pause?',
-  'plan-blocked':'plan? review-plan? auto-plan? status pause?',
-  'plan-incomplete':'review-plan? plan! auto-plan? status pause?',
-  coded:'review-code? code? plan! auto-plan! status pause?',
-  'code-pass':'done plan! review-code? auto-plan! status pause?',
-  'code-advice':'code? plan! review-code? done auto-plan! status pause?',
-  'code-blocked':'code? plan! review-code? auto-plan! status pause?',
-  'code-incomplete':'review-code? code? plan! auto-plan! status pause?'
+  planned:'review-plan? plan! code? auto-plan? explore! status pause?',
+  'plan-pass':'code? plan! review-plan? auto-plan? explore! status pause?',
+  'plan-advice':'plan? code? review-plan? auto-plan? explore! status pause?',
+  'plan-blocked':'plan? review-plan? auto-plan? explore! status pause?',
+  'plan-incomplete':'review-plan? plan! auto-plan? explore! status pause?',
+  coded:'review-code? code? plan! auto-plan! explore! status pause?',
+  'code-pass':'done plan! review-code? auto-plan! explore! status pause?',
+  'code-advice':'code? plan! review-code? done auto-plan! explore! status pause?',
+  'code-blocked':'code? plan! review-code? auto-plan! explore! status pause?',
+  'code-incomplete':'review-code? code? plan! auto-plan! explore! status pause?'
 };
 
-test('[权限] 14 种状态逐一校验九条命令、顺序、唯一推荐和参数',()=>{
-  assert.equal(Object.keys(matrix).length,14);
-  assert.equal(new Set(commands).size,9);
+test('[权限] 16 种状态逐一校验十条命令、顺序、唯一推荐和参数',()=>{
+  assert.equal(Object.keys(matrix).length,16);
+  assert.equal(new Set(commands).size,10);
   for(const [state,spec] of Object.entries(matrix)){
     const t=['idle','paused'].includes(state)?null:{state,issues:[],op:state==='interrupted'?{}:null};
     if(['plan-advice','plan-blocked'].includes(state))t.issues.push({phase:'plan',status:'open'});
+    if(state.startsWith('explor'))t.exploration={active:true,pending:['首期只读'],gaps:state==='exploring'?['目标']:[]};
     const expected=spec.split(' ');
     const actual=menu(t,state==='paused');
     assert.deepEqual(actual.map(x=>x.command.slice(4)+(x.argument.startsWith('<')?'!':x.argument?'?':'')),expected,state);
@@ -44,7 +47,7 @@ test('[权限] 14 种状态逐一校验九条命令、顺序、唯一推荐和�
   assert.throws(()=>authorize(null,'plan','  '),/请提供/);
   assert.throws(()=>authorize({state:'coded',issues:[]},'auto-plan','\t'),/请提供/);
   const ready={state:'plan-advice',issues:[],autoPlan:{reason:'ready'}};
-  assert.deepEqual(menu(ready).map(x=>x.command),['$kn-code','$kn-plan','$kn-review-plan','$kn-auto-plan','$kn-status','$kn-pause']);
+  assert.deepEqual(menu(ready).map(x=>x.command),['$kn-code','$kn-plan','$kn-review-plan','$kn-auto-plan','$kn-explore','$kn-status','$kn-pause']);
 });
 
 const submit=(t,phase,findings,more={})=>review(t,phase,{review:{findings,gaps:[],...more}},['A']);

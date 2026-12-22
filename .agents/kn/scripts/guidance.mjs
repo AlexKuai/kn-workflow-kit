@@ -1,9 +1,9 @@
 import {autoEntry} from './auto-plan.mjs';
 import {commandPrefix} from './layout.mjs';
-import {inCode,menu,planTarget,required} from './rules.mjs';
+import {inCode,menu,planTarget,required,pending} from './rules.mjs';
 import {activeItems} from './verification.mjs';
 
-const actions={plan:'规划',code:'实现','review-plan':'规划评审','review-code':'代码评审'};
+const actions={explore:'探索',plan:'规划',code:'实现','review-plan':'规划评审','review-code':'代码评审'};
 const carry={
   coded:'上轮代码尚未通过评审，保留未决问题。',
   'code-incomplete':'上轮代码评审未完成，保留未决问题。',
@@ -29,6 +29,11 @@ function planning(task,t,inspection,auto){
   const end=auto?'，并自动评审。':'。';
   if(!t)return '创建并绑定新任务，制定第 '+round+' 轮'+version+end;
   const changed=t.state==='plan-changed';
+  if(pending(t)){
+    const warning=carry[task.state];
+    return '按探索 e'+t.exploration.version+' 已确认的需求'+(changed?'及明确重建依据':'')+
+      '，在第 '+round+' 轮生成'+version+end+(warning?'\n'+warning:'');
+  }
   if(inCode(task)){
     const warning=carry[changed?task.state:t.state];
     return '在当前任务开启第 '+round+' 轮需求，'+(changed?'按明确依据重建':'生成')+version+end+
@@ -64,6 +69,10 @@ function implementation(t){
 
 function describe(action,task,{active:t,inspection,hasTasks}){
   switch(action){
+    case 'explore':
+      if(!t)return '创建并绑定新任务，探索一个主题。';
+      if(t.exploration?.active)return '继续探索 e'+t.exploration.version+'，可补充、确认或撤回待移交的需求。';
+      return '在当前任务探索一个主题，保留原阶段进度。';
     case 'plan':
     case 'auto-plan':return planning(task,t,inspection,action==='auto-plan');
     case 'review-plan':return '由四位新的独立评审者'+reviewVerb(t,'plan')+'规划 v'+t.plan+'。';

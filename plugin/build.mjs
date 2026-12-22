@@ -9,12 +9,12 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 const read=file=>fs.readFileSync(path.join(root,file),'utf8').replaceAll('\r\n','\n');
 const config=JSON.parse(read('.agents/kn/version.json'));
 const json=value=>JSON.stringify(value,null,2)+'\n';
-const skills=['plan','auto-plan','review-plan','code','review-code','status','pause','resume','done'];
+const skills=['explore','plan','auto-plan','review-plan','code','review-code','status','pause','resume','done'];
 
 // 只收录明确分发的文件，避免把本地任务、开发配置或临时脚本放入离线包。
 const resources={
-  scripts:'advisor auto-plan convergence guidance kn layout naming panel questions review-output rules runtime store threads verification workspace'.split(' ').map(s=>s+'.mjs'),
-  workflows:'advisor auto-plan code plan protocol recovery review'.split(' ').map(s=>s+'.md'),
+  scripts:'advisor auto-plan convergence explore guidance kn layout naming panel questions review-output rules runtime store threads verification workspace'.split(' ').map(s=>s+'.mjs'),
+  workflows:'advisor auto-plan code explore plan protocol recovery review'.split(' ').map(s=>s+'.md'),
   reviewers:'browser code convergence independent plan'.split(' ').map(s=>s+'.md'),
   templates:['panel.md','result.md'],
   licenses:['compound-engineering-plugin.txt','gsd-core.txt','gstack.txt','superpowers.txt','复用对照.md','sources.json']
@@ -23,8 +23,8 @@ const resources={
 export function packageFiles(version=config.version){
   if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))throw Error('无效版本');
   const files={
-    '.codex-plugin/plugin.json':json({name:'kn',version,description:'KN 代码规划、独立评审、实现与任务恢复',
-      skills:'./skills/',interface:{displayName:'KN Workflow Kit',shortDescription:'规划、独立评审和代码实现'}}),
+    '.codex-plugin/plugin.json':json({name:'kn',version,description:'KN 需求探索、代码规划、独立评审、实现与任务恢复',
+      skills:'./skills/',interface:{displayName:'KN Workflow Kit',shortDescription:'探索、规划、独立评审和代码实现'}}),
     'kn/version.json':json({...config,version,plugin:true}),
     'kn/LICENSE':read('.agents/kn/LICENSE')
   };

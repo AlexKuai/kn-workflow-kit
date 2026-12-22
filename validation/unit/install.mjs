@@ -8,7 +8,7 @@ import {simulated} from './simulated.mjs';
 import './fixture.mjs';
 
 // 最小插件输入与构建器解耦，避免用生成结果断言自身。
-const names=['plan','review-plan','auto-plan','code','review-code','pause','resume','done','status'];
+const names=['explore','plan','review-plan','auto-plan','code','review-code','pause','resume','done','status'];
 function files(version){
   return {'.codex-plugin/plugin.json':JSON.stringify({version}),
     ...Object.fromEntries(names.map(name=>['skills/'+name+'/SKILL.md',name]))};
@@ -22,6 +22,20 @@ function manager(ctx){
     path:path.join(installed().installedPath,'skills',name,'SKILL.md')}))});
   return {home,cli,installed,run:(action,v)=>manage(home,cli,action,files(v))};
 }
+
+test('允许从 1.1.4 的九技能安装升级，1.2.0 缺少探索时拒绝激活并回滚',async ctx=>{
+  const {home,cli,run,installed}=manager(ctx);
+  const legacy=version=>{
+    const bundle=files(version);
+    delete bundle['skills/explore/SKILL.md'];
+    return bundle;
+  };
+  assert.match(manage(home,cli,'install',legacy('1.1.4')),/9\/9/);
+  assert.match(run('status','1.2.0'),/版本较旧/);
+  assert.throws(()=>manage(home,cli,'upgrade',legacy('1.2.0')),/插件技能不完整.*已恢复/);
+  assert.equal(installed().version,'1.1.4');
+  assert.match(await run('setup','1.2.0'),/10\/10[\s\S]*升级成功/);
+});
 
 test('status 只查状态，未安装、旧版和同版均引导 setup，拒绝把新插件降级',ctx=>{
   const {home,cli,run,installed}=manager(ctx);

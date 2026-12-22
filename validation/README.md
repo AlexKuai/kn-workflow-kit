@@ -25,10 +25,10 @@
 
 | 范围 | 模块 | 通过条件 |
 | --- | --- | --- |
-| P0 核心规则 | rules、auto-plan、convergence、panel、verification | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
+| P0 核心规则 | rules、auto-plan、convergence、panel、verification、explore | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
 | P1 辅助模块 | advisor、guidance、questions、naming、review-output、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
 
-每项比例用五个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种状态与九条命令的权限矩阵，以及评审结论、自动循环、基线、收敛、身份、仲裁、网页、证据和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
+每项比例用六个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种原有状态、2 种探索状态与十条命令的权限矩阵，以及评审结论、自动循环、基线、收敛、身份、仲裁、网页、证据和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
 
 首次达标基准取自 Windows、Node.js 22.22.0 对 1.1.0 源码的 34 项单元测试。P0 行覆盖率为 **100.00%**，函数为 **100.00%**，分支为 **96.60%**。这是核心规则的单元测试基准，不能据此推断整包覆盖率或模型评审质量。覆盖率下降须在 PR 中解释，保留可复核的对比结果。
 
@@ -62,9 +62,10 @@ CI 在 Ubuntu、Node.js 22 上单独执行覆盖率门禁，在 GitHub Actions �
 | `node --test validation/plugin.test.mjs` | 校验插件资源、任务兼容性和 setup 的决策分支，模拟升级回退、发现超时、来源不符和同版本复查 |
 | `node validation/plugin-native.mjs` | 在临时用户目录运行真实 CLI，检查 npm 与单文件版 setup、手动命令、技能发现、降级拦截和卸载。可通过 KN_CODEX_BIN 指定原生 CLI 的绝对路径 |
 | `node validation/render.mjs` | 在装有 mmdc 和 Chrome 的环境分批渲染 README 和两版手册的 Mermaid 图，检查 SVG 内容与数量 |
-| `node --test validation/integrity.test.mjs` | 脚本语法、九项技能的元数据及内部链接、JSON 配置、MIT 许可证和第三方来源完整。破坏临时副本时能检测失败 |
+| `node --test validation/integrity.test.mjs` | 脚本语法、十项技能的元数据及内部链接、JSON 配置、MIT 许可证和第三方来源完整。破坏临时副本时能检测失败 |
+| `node --test validation/explore.test.mjs` | 连续探索、问答隔离、顾问、延迟基线、撤回变更、无参移交与恢复 |
 | `node --test validation/workflow.test.mjs` | 无 Git、越序拦截、两种跳过、历史阻塞、并发接管、版本恢复和浏览器证据等场景通过 |
-| `node validation/discovery.mjs` | 启动已安装的 Codex，独立名单中的九个技能全部启用，作用域均为 repo，路径均指向临时项目 |
+| `node validation/discovery.mjs` | 启动已安装的 Codex，独立名单中的十个技能全部启用，作用域均为 repo，路径均指向临时项目 |
 
 ### 构建与离线验收
 
@@ -74,7 +75,7 @@ CI 在 Ubuntu、Node.js 22 上单独执行覆盖率门禁，在 GitHub Actions �
 
 若保留了可信的历史包，可依次向 `node validation/plugin-native.mjs` 传入 1.0.0 单文件安装器、1.0.1 npm 包和 1.0.2 npm 包的路径。省略的参数使用临时构建的对应版本。每次迁移都用 `kn setup` 升级并检查实际技能发现，恢复暂停任务，确认卸载后仍保留任务数据。
 
-Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.js 22 作业还在无外网的命名空间中运行。桌面端验收需另行确认同一用户下重启后能找到 KN 插件、能在新项目调用九个命令以及卸载后命令消失。
+Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.js 22 作业还在无外网的命名空间中运行。桌面端验收需另行确认同一用户下重启后能找到 KN 插件、能在新项目调用十个命令以及卸载后命令消失。
 
 技能发现支持将原生可执行文件路径作为第一个参数传入。CI 只在运行器临时目录安装 Codex，并通过 `KN_CODEX_DIR` 指定 npm 安装前缀。自动化测试使用构造的评审 JSON，不发起模型请求。卡片、子 Agent 问答、真实浏览器操作、权限提示和桌面端体验按下方清单单独验收。
 

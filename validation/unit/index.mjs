@@ -1,4 +1,5 @@
 import './rules.mjs';
+import './explore.mjs';
 import './guidance.mjs';
 import './planning.mjs';
 import './panel.mjs';
