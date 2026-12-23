@@ -14,6 +14,25 @@ function sample(state='coded'){
 const result=(exploration={},more={})=>({runtime:{main},exploration:{topic:'部署',summary:'本期单机',...exploration},...more});
 const change={basis:'input',add:['单机优先']};
 
+test('补充检查和概念解释保留未解决的关键缺口，非必需建议不进入规划',()=>{
+  const t=sample('plan-pass');
+  archiveTopic(t,result({change,gaps:['断网时是否允许写入']}));
+  const next=()=>menu({...t,op:null})[0].command;
+  t.op.input='先解释离线写入的代价';
+  archiveTopic(t,result({topic:'写入冲突',summary:'解释两台设备同时写入的后果。可选增强为冲突预览。'}));
+  assert.deepEqual(t.exploration.gaps,['断网时是否允许写入']);
+  assert.equal(next(),'$kn-explore');
+  t.op.input='确认断网只读';
+  archiveTopic(t,result({change:{basis:'input',add:['断网只读']},gaps:[]}));
+  t.op.input='全面检查现有方案';
+  archiveTopic(t,result({topic:'完整性',summary:'已覆盖断网读取。可选增强为显示缓存大小，未来考虑多端同步。'}));
+  assert.equal(next(),'$kn-plan');
+  assert.deepEqual(t.exploration.pending,['单机优先','断网只读']);
+  assert.deepEqual(t.issues,[]);
+  assert.deepEqual(t.decisions,[]);
+  assert.doesNotMatch(planningInput(t,''),/缓存大小|预览|多端同步/);
+});
+
 test('[探索] 旧任务菜单按待移交内容和关键缺口切换，外改优先，重试不丢失',()=>{
   const t=sample();
   archiveTopic(t,result({change,gaps:['明确容量']}));
