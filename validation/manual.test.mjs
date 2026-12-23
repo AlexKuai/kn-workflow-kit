@@ -130,6 +130,7 @@ const scenarios=new Map([...manual.matchAll(/<!-- 场景 (\w+) -->\n```text\n([\
   .map(([,name,body])=>[name,body.split('\n')]));
 // Each step independently specifies the expected result. ! means refusal without changes.
 const cases={
+  orientation:['exploring','explore-ready','planned'],
   adaptive:['exploring','explore-ready','explore-ready','explore-ready','planned'],
   explore:['exploring','explore-ready','planned','plan-pass','explore-ready','planned','coded','explore-ready','planned'],
   automatic:['planned','plan-pass','coded'],
@@ -166,6 +167,7 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
   if(name==='web')write('index.html','<title>模拟网页</title>');
   if(name==='fix')write('sum.cjs','module.exports=a=>a.reduce((x,y)=>x+y)');
   const lines=scenarios.get(name);
+  assert.ok(lines,'手册中缺少示例 '+name);
   assert.equal(lines.length,steps.length);
   let task,paused,previous,round=0,plan=0,code=0,state='idle';
   for(const [i,line] of lines.entries()) {
@@ -184,7 +186,21 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
     // A bare resume in the switch example represents choosing A from the card.
     const detail=command==='resume'&&paused?paused:arg;
     let result=ok(command,...detail?[detail]:[]);
-    if(name==='adaptive' && command==='explore'){
+    if(name==='orientation' && command==='explore'){
+      task??=result.task;
+      const exploration={topic:'工具调用',summary:'先讨论重复建单，日志细节待定'};
+      if(i===0){
+        const id=result.operation.id;
+        const {pendingQuestion:q}=ok('ask',id,'text','想了解哪个方向？','避免重复建单','日志记录');
+        ok('answer',id,q.id,'1');
+      }else{
+        exploration.change={basis:'input',add:[arg]};
+      }
+      result=finish(undefined,{exploration});
+      assert.deepEqual(result.exploration.pending,i===0?[]:[arg]);
+      assert.equal(result.exploration.version,1);
+      assert.equal(result.exploration.topics,i+1);
+    }else if(name==='adaptive' && command==='explore'){
       task??=result.task;
       const topic=['工具重试','超时处理','幂等性','范围复核'][i];
       const summary=['响应可能丢失，重试可能重复执行','只读工具超时即停止','解释幂等性，未来可考虑自动重试','本期范围已明确'][i];
@@ -201,6 +217,11 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
       result=finish(undefined,{exploration});
       assert.equal(result.exploration.version,i<4?1:i<7?2:3);
     }else if(command==='plan'){
+      if(name==='orientation'){
+        assert.equal(arg,'');
+        assert.match(result.operation.input,/超时.*停止/);
+        assert.doesNotMatch(result.operation.input,/避免重复建单|日志记录/);
+      }
       if(name==='adaptive'){
         assert.equal(arg,'');
         assert.match(result.operation.input,/只读工具超时即停止并报告超时/);

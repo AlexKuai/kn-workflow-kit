@@ -17,7 +17,12 @@
       "skills/ce-doc-review/references/synthesis-and-presentation.md",
       "skills/ce-brainstorm/SKILL.md",
       "skills/ce-brainstorm/references/phase-0.md",
-      "skills/ce-brainstorm/references/handoff.md"
+      "skills/ce-brainstorm/references/handoff.md",
+      "skills/ce-brainstorm/references/blindspot-pass.md",
+      "skills/ce-brainstorm/references/domain-vocabulary.md",
+      "skills/ce-brainstorm/references/dialogue.md",
+      "skills/ce-brainstorm/references/product-pressure-test.md",
+      "tests/skill-eval-cell/packs/ce-brainstorm-domain-vocabulary.md"
     ],
     "adaptedInto": [
       "workflows/plan.md",
@@ -27,7 +32,9 @@
       "scripts/convergence.mjs",
       "workflows/advisor.md",
       "scripts/advisor.mjs",
-      "workflows/explore.md"
+      "workflows/explore.md",
+      "workflows/explore-orientation.md",
+      "workflows/explore-checks.md"
     ],
     "reuseNotes": "licenses/复用对照.md"
   },
@@ -50,7 +57,8 @@
       "scripts/verification.mjs",
       "workflows/advisor.md",
       "scripts/advisor.mjs",
-      "workflows/explore.md"
+      "workflows/explore.md",
+      "workflows/explore-checks.md"
     ],
     "reuseNotes": "licenses/复用对照.md"
   },
@@ -64,7 +72,9 @@
       "gsd-core/workflows/plan-phase.md",
       "gsd-core/references/planner-revision.md",
       "gsd-core/workflows/explore.md",
-      "gsd-core/references/questioning.md"
+      "gsd-core/references/questioning.md",
+      "gsd-core/references/domain-probes.md",
+      "gsd-core/references/user-profiling.md"
     ],
     "adaptedInto": [
       "workflows/recovery.md",
@@ -74,7 +84,9 @@
       "workflows/advisor.md",
       "scripts/advisor.mjs",
       "scripts/auto-plan.mjs",
-      "workflows/explore.md"
+      "workflows/explore.md",
+      "workflows/explore-orientation.md",
+      "workflows/explore-domains.md"
     ],
     "reuseNotes": "licenses/复用对照.md"
   },
@@ -92,7 +104,9 @@
       "autoplan/SKILL.md",
       "office-hours/SKILL.md",
       "office-hours/sections/phase-2b-builder-brainstorm.md",
-      "office-hours/sections/second-opinion.md"
+      "office-hours/sections/second-opinion.md",
+      "office-hours/sections/premises.md",
+      "office-hours/sections/alternatives.md"
     ],
     "adaptedInto": [
       "reviewers/code.md",
@@ -102,7 +116,8 @@
       "scripts/convergence.mjs",
       "workflows/advisor.md",
       "scripts/advisor.mjs",
-      "workflows/explore.md"
+      "workflows/explore.md",
+      "workflows/explore-checks.md"
     ],
     "reuseNotes": "licenses/复用对照.md"
   }

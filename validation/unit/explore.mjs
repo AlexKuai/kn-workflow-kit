@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {task,main,artifact} from './fixture.mjs';
 import {authorize,menu} from '../../.agents/kn/scripts/rules.mjs';
 import {autoEntry} from '../../.agents/kn/scripts/auto-plan.mjs';
+import {ask,answer} from '../../.agents/kn/scripts/questions.mjs';
 import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from '../../.agents/kn/scripts/explore.mjs';
 
 function sample(state='coded'){
@@ -13,6 +14,26 @@ function sample(state='coded'){
 }
 const result=(exploration={},more={})=>({runtime:{main},exploration:{topic:'部署',summary:'本期单机',...exploration},...more});
 const change={basis:'input',add:['单机优先']};
+
+test('探索方向与实际采纳可在同一主题分别作答，只有明确采纳的内容移交',()=>{
+  const t=sample('plan-pass');
+  t.op.input='先了解工具调用';
+  const choose=(title,options,value)=>{
+    ask(t.op,['text',title,...options],1);
+    return answer(t,[t.op.notes.at(-1).question.id,value],2);
+  };
+  const direction=choose('想先了解什么？',['超时重试','日志留存'],'1');
+  assert.equal(t.op.notes.at(-1).note,'想先了解什么？\n用户答复：超时重试');
+  const adoption=choose('本期遇到超时如何处理？',['确认停止并提示','继续讨论'],'1');
+  const data=result({topic:'工具调用',summary:'已讨论重试。日志保留期限未选。',
+    change:{basis:adoption.id,add:['超时即停止并提示']}});
+  archiveTopic(t,data);
+  assert.deepEqual(data.discussion.notes.filter(n=>n.answer).map(n=>n.answer),[direction,adoption]);
+  assert.deepEqual(t.exploration.pending,['超时即停止并提示']);
+  assert.deepEqual(t.decisions,[]);
+  assert.deepEqual(t.requirements,['精确保存金额']);
+  assert.doesNotMatch(planningInput(t,''),/重试|日志/);
+});
 
 test('补充检查和概念解释保留未解决的关键缺口，非必需建议不进入规划',()=>{
   const t=sample('plan-pass');
