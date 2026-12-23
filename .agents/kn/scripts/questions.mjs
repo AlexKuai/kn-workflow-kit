@@ -58,8 +58,9 @@ export function answer(t, args, at) {
     value = selected;
   }
   const reply = {id,raw,value,...(q.issues?{issues:q.issues,decision:'D'+(t.decisions.length+1)}:{}),...(q.roles?{roles:q.roles}:{})};
-  const note = q.title+'\n用户确认：'+value;
+  const exploring = t.op.action==='explore';
+  const note = q.title+(exploring?'\n用户答复：':'\n用户确认：')+value;
   t.op.notes.push({at,note,answer:reply});
-  if(t.op.action!=='explore')t.decisions.push(note);
+  if(!exploring)t.decisions.push(note);
   return reply;
 }

@@ -70,6 +70,47 @@ function installFixture(ctx){
   return plugin;
 }
 
+test('两种分发均能从探索工作流访问三份参考资料和完整的十三个领域',()=>{
+  const files=packageFiles();
+  const domains=['认证','实时通信','仪表盘','API','数据库','搜索','文件管理','缓存','测试','部署','Agent 框架','CLI','类库及 SDK'];
+  for(const read of [file=>fs.readFileSync(path.join(root,'.agents',file),'utf8'),file=>files[file]]){
+    const workflow=read('kn/workflows/explore.md');
+    for(const name of ['explore-orientation.md','explore-checks.md','explore-domains.md']){
+      assert.ok(workflow.includes(']('+name+')'),name+' 未从探索流程链接');
+      const content=read('kn/workflows/'+name);
+      assert.ok(content?.trim(),name+' 未分发');
+      if(name==='explore-domains.md'){
+        const rows=content.split(/\r?\n/).filter(line=>line.startsWith('|')).slice(2)
+          .map(line=>line.split('|').slice(1,-1).map(s=>s.trim()));
+        assert.deepEqual(rows.map(([name])=>name).sort(),[...domains].sort());
+        for(const [domain,...probes] of rows)assert.ok(probes.length>=2 && probes.every(Boolean),domain);
+      }
+    }
+  }
+});
+
+test('插件探索方向卡可恢复，按随包示例归档不会采纳方向或默认建议',ctx=>{
+  const plugin=installFixture(ctx);
+  const s=sandbox(ctx,plugin);
+  const content=fs.readFileSync(path.join(plugin,'kn/workflows/explore-orientation.md'),'utf8');
+  const example=JSON.parse(content.match(/```json\r?\n([\s\S]+?)\r?\n```/)[1]);
+  const first=s.ok('explore','我不熟悉 Agent 工具调用，想先了解如何建单');
+  const {pendingQuestion:q}=s.ok('ask',first.operation.id,'async','想先了解什么？','避免重复建单','日志记录');
+  s.finish(undefined,example,true);
+  s.ok('pause');
+  s.bind('next');
+  const resumed=s.ok('resume',first.task);
+  assert.deepEqual(resumed.pendingQuestion,q);
+  s.ok('answer',resumed.operation.id,q.id,'1');
+  const done=s.finish(undefined,example);
+  assert.equal(done.state,'exploring');
+  assert.deepEqual([done.exploration.version,done.exploration.topics],[1,1]);
+  assert.deepEqual(done.exploration.pending,[]);
+  assert.deepEqual(done.exploration.gaps,[]);
+  assert.deepEqual(done.next.map(x=>x.command),['$kn:explore','$kn:status','$kn:pause']);
+  s.fail('plan');
+});
+
 test('插件中完整性检查示例可直接归档，未采纳建议不会阻塞或混入自动规划和评审',ctx=>{
   const plugin=installFixture(ctx);
   const s=sandbox(ctx,plugin);

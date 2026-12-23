@@ -30,7 +30,7 @@ test('卡片优先级与文字回退，选项清理保留小数，原答仅分�
     assert.deepEqual(answer(t,[q.id,' 2 '],1),{id:q.id,raw:' 2 ',value:'整数',decision:'D1',roles:['PR1','PR3'],issues:['F1']});
     assert.equal(pendingQuestion(op),undefined);
     assert.throws(()=>answer(t,[q.id,'1'],2),/已回答/);
-    assert.equal(t.decisions.length,1);
+    assert.deepEqual(t.decisions,['精度\n用户确认：整数']);
   }
 });
 

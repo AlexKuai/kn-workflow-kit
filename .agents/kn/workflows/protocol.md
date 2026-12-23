@@ -21,7 +21,7 @@
 
 ## 问答
 
-先查项目事实。只问仍影响需求、方案或验收的取舍，一次一个问题，提供 2–3 个互斥选项，说明影响，首项推荐，允许自由输入。
+先查项目事实。只问仍影响需求、方案或验收的取舍。探索时还可以让用户选择本次深入的方向，选题本身不确认需求。一次一个问题，提供 2–3 个互斥选项，说明影响，首项推荐，允许自由输入。
 
 1. 若宿主支持工具发现，先查找同步 `request_user_input`（也可能列为 `message_user__request_user_input`），不要因只看见异步入口就跳过查找。按本轮实际可调用的工具标记，同步用 `sync`，异步 `request_user_input_async` 用 `async`，都没有用 `text`。已知是 Codex 终端界面再加 `cli`。用英文逗号连接，如 `sync,async,cli`。不要从启动参数、操作系统或能运行 shell 推断工具和界面。界面未知时可附条件提示“若终端显示 shift+left to answer，可按 Shift + ← 展开”。
 2. 有 operation 时先执行 `CLI ask <operation.id> <可用方式> "问题" "推荐方案及影响" "备选方案及影响" [第三项]`。返回 pendingQuestion 与 delivery。脚本只登记，发卡由主会话完成。已有 pendingQuestion 时沿用其编号和选项，不再 ask。
