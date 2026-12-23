@@ -95,7 +95,9 @@ export function catalog({project,builtin=bundled,ids=[]}){
   return {domains,warnings};
 }
 
-if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+// 早期 Node 22 没有 import.meta.main。入口路径可能经过 macOS 的 /var 等目录别名。
+const entry=process.argv[1];
+if(import.meta.main ?? (entry && fs.existsSync(entry) && fs.realpathSync(entry)===fileURLToPath(import.meta.url))){
   try{
     const {projectRoot}=await import('./layout.mjs');
     const [action,...ids]=process.argv.slice(2);
