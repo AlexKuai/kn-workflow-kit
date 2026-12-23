@@ -60,15 +60,46 @@ test('离线单文件可复现，损坏的资源在写入前拒绝',ctx=>{
   assert.equal(fs.existsSync(home),false);
 });
 
-test('工作区隔离，旧任务能由插件接续，缓存不写入工作资料',ctx=>{
-  const one=sandbox(ctx),two=temp(ctx),plugin=temp(ctx);
-  const task=one.doPlan().task;
-  one.ok('pause');
+function installFixture(ctx){
+  const plugin=temp(ctx);
   for(const [file,body] of Object.entries(packageFiles())){
     const target=path.join(plugin,file);
     fs.mkdirSync(path.dirname(target),{recursive:true});
     fs.writeFileSync(target,body);
   }
+  return plugin;
+}
+
+test('插件中完整性检查示例可直接归档，未采纳建议不会阻塞或混入自动规划和评审',ctx=>{
+  const plugin=installFixture(ctx);
+  const s=sandbox(ctx,plugin);
+  const workflow=fs.readFileSync(path.join(plugin,'kn/workflows/explore.md'),'utf8');
+  const examples=[...workflow.matchAll(/```json\r?\n([\s\S]+?)\r?\n```/g)].map(m=>JSON.parse(m[1]));
+  const audit=examples.find(data=>data.exploration?.topic==='工具调用完整性');
+  assert.ok(audit,'缺少方案审视结果示例');
+  s.ok('explore','确认首期只读工具超时即停止并报告超时');
+  const ready=s.finish(undefined,{exploration:{topic:'超时处理',summary:'已明确预期',
+    change:{basis:'input',add:['只读工具超时即停止并报告超时']},gaps:[]}});
+  s.ok('explore','全面审视，只提建议');
+  const checked=s.finish(undefined,audit);
+  assert.deepEqual(checked.next,ready.next);
+  assert.equal(checked.next[0].command,'$kn:plan');
+  assert.equal(checked.exploration.topics,2);
+  assert.deepEqual(checked.exploration.pending,['只读工具超时即停止并报告超时']);
+  const plan=s.ok('auto-plan');
+  assert.equal(plan.operation.action,'plan');
+  const review=s.finish();
+  assert.equal(review.operation.action,'review-plan');
+  const scope=review.operation.panel.scope;
+  assert.match(scope.R1,/只读工具超时即停止并报告超时/);
+  assert.doesNotMatch(JSON.stringify(scope),/自动重试|耗时统计/);
+  assert.equal(s.finish(report()).state,'plan-pass');
+});
+
+test('工作区隔离，旧任务能由插件接续，缓存不写入工作资料',ctx=>{
+  const one=sandbox(ctx),two=temp(ctx),plugin=installFixture(ctx);
+  const task=one.doPlan().task;
+  one.ok('pause');
   function call(cwd,...args){
     const r=spawnSync(process.execPath,[path.join(plugin,'kn/scripts/kn.mjs'),...args],{
       cwd,encoding:'utf8',env:{KN_SESSION_ID:'two',PATH:'',SystemRoot:process.env.SystemRoot}});

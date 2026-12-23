@@ -130,6 +130,7 @@ const scenarios=new Map([...manual.matchAll(/<!-- 场景 (\w+) -->\n```text\n([\
   .map(([,name,body])=>[name,body.split('\n')]));
 // Each step independently specifies the expected result. ! means refusal without changes.
 const cases={
+  adaptive:['exploring','explore-ready','explore-ready','explore-ready','planned'],
   explore:['exploring','explore-ready','planned','plan-pass','explore-ready','planned','coded','explore-ready','planned'],
   automatic:['planned','plan-pass','coded'],
   stall:['planned','plan-pass','coded'],
@@ -183,13 +184,28 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
     // A bare resume in the switch example represents choosing A from the card.
     const detail=command==='resume'&&paused?paused:arg;
     let result=ok(command,...detail?[detail]:[]);
-    if(command==='explore'){
+    if(name==='adaptive' && command==='explore'){
+      task??=result.task;
+      const topic=['工具重试','超时处理','幂等性','范围复核'][i];
+      const summary=['响应可能丢失，重试可能重复执行','只读工具超时即停止','解释幂等性，未来可考虑自动重试','本期范围已明确'][i];
+      const exploration={topic,summary};
+      if(i===1)exploration.change={basis:'input',add:['只读工具超时即停止并报告超时']};
+      result=finish(undefined,{exploration});
+      assert.equal(result.exploration.version,1);
+      assert.equal(result.exploration.topics,i+1);
+      assert.deepEqual(result.exploration.gaps,[]);
+    }else if(command==='explore'){
       task??=result.task;
       const exploration={topic:'离线订单',summary:'讨论离线读取'};
       if(i>0)exploration.change={basis:'input',add:[arg]};
       result=finish(undefined,{exploration});
       assert.equal(result.exploration.version,i<4?1:i<7?2:3);
     }else if(command==='plan'){
+      if(name==='adaptive'){
+        assert.equal(arg,'');
+        assert.match(result.operation.input,/只读工具超时即停止并报告超时/);
+        assert.doesNotMatch(result.operation.input,/自动重试|幂等性/);
+      }
       if(!task){
         assert.notEqual(result.task,previous);
         task=result.task;round=1;plan=code=0;
