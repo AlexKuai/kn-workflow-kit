@@ -70,13 +70,16 @@ function installFixture(ctx){
   return plugin;
 }
 
-test('两种分发均保留三份探索参考和十八个基础领域，新增领域可自动收录',()=>{
+test('两种分发均保留三份探索参考和二十六个基础领域，新增领域可自动收录',()=>{
   const files=packageFiles();
   const required={
     authentication:'认证',realtime:'实时通信',dashboard:'仪表盘',api:'API',database:'数据库',search:'搜索',
     'file-management':'文件管理',caching:'缓存',testing:'测试',deployment:'部署','agent-framework':'Agent 框架',
     cli:'CLI',sdk:'类库及 SDK',frontend:'前端应用与 UI/UX',backend:'后端服务与系统架构',
-    '3d-graphics':'3D 图形与可视化','llm-rag':'大模型应用与 RAG',concurrency:'并发与任务调度'
+    '3d-graphics':'3D 图形与可视化','llm-rag':'大模型应用与 RAG',concurrency:'并发与任务调度',
+    'security-privacy':'应用安全与隐私',performance:'性能与容量',observability:'可观测性与故障排查',
+    messaging:'消息队列与事件驱动',consistency:'分布式一致性',plugins:'插件与扩展机制',
+    iot:'设备接入与物联网',gis:'GIS 与空间数据'
   };
   const source=fs.readdirSync(path.join(root,'.agents/kn/domains')).filter(f=>f.endsWith('.md')).sort();
   assert.deepEqual(Object.keys(files).filter(f=>f.startsWith('kn/domains/')).sort(),source.map(f=>'kn/domains/'+f));
@@ -93,6 +96,7 @@ test('两种分发均保留三份探索参考和十八个基础领域，新增�
     }
     for(const [id,title] of Object.entries(required)){
       const body=read('kn/domains/'+id+'.md');
+      assert.ok(read('kn/用户手册.md').includes('](domains/'+id+'.md)'),id+' 未在手册收录');
       assert.equal(body?.split(/\r?\n/)[0],'# '+title,id);
       for(const section of ['典型反例','测试与验收','基础概念与专业术语']){
         assert.ok(body.includes('## '+section),id+' 缺少 '+section);
@@ -150,7 +154,12 @@ for(const mode of ['复制版','插件版'])test(mode+'按需读领域、切换�
   assert.deepEqual(selected.map(d=>d.source).sort(),['builtin','project','project']);
   assert.deepEqual(selected.find(d=>d.id==='inspection').keywords,['巡检','离线记录','设备编号']);
   assert.deepEqual(selected.filter(d=>d.id==='api').map(d=>d.source),['builtin','project']);
-  const done=s.finish(undefined,{exploration:{topic:'巡检',summary:'只讨论接口'}});
+  const done=s.finish(undefined,{exploration:{topic:'巡检',summary:'只讨论接口',coverage:[
+    {domain:'inspection',title:'设备巡检',role:'core',item:'离线编号',level:'partial',finding:'需核实跨设备重复'},
+    {domain:'api',title:'API',role:'related',item:'幂等',level:'identified',finding:'可能重复同步',followUp:'重复提交怎样识别？'}
+  ]}});
+  assert.match(done.coverageMarkdown,/设备巡检.*部分涉及/);
+  assert.match(done.next.find(x=>x.command===(plugin?'$kn:explore':'$kn-explore')).description,/重复提交怎样识别/);
   assert.deepEqual(done.exploration.pending,[]);
   assert.equal(done.task,first.task);
   assert.deepEqual(done.changes,[]);
@@ -189,7 +198,7 @@ test('插件中完整性检查示例可直接归档，未采纳建议不会阻�
   const audit=examples.find(data=>data.exploration?.topic==='工具调用完整性');
   assert.ok(audit,'缺少方案审视结果示例');
   s.ok('explore','确认首期只读工具超时即停止并报告超时');
-  const ready=s.finish(undefined,{exploration:{topic:'超时处理',summary:'已明确预期',
+  const ready=s.finish(undefined,{exploration:{topic:'超时处理',summary:'已明确预期',coverage:[],
     change:{basis:'input',add:['只读工具超时即停止并报告超时']},gaps:[]}});
   s.ok('explore','全面审视，只提建议');
   const checked=s.finish(undefined,audit);

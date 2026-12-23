@@ -188,7 +188,7 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
     let result=ok(command,...detail?[detail]:[]);
     if(name==='orientation' && command==='explore'){
       task??=result.task;
-      const exploration={topic:'工具调用',summary:'先讨论重复建单，日志细节待定'};
+      const exploration={topic:'工具调用',summary:'先讨论重复建单，日志细节待定',coverage:[]};
       if(i===0){
         const id=result.operation.id;
         const {pendingQuestion:q}=ok('ask',id,'text','想了解哪个方向？','避免重复建单','日志记录');
@@ -204,7 +204,7 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
       task??=result.task;
       const topic=['工具重试','超时处理','幂等性','范围复核'][i];
       const summary=['响应可能丢失，重试可能重复执行','只读工具超时即停止','解释幂等性，未来可考虑自动重试','本期范围已明确'][i];
-      const exploration={topic,summary};
+      const exploration={topic,summary,coverage:[]};
       if(i===1)exploration.change={basis:'input',add:['只读工具超时即停止并报告超时']};
       result=finish(undefined,{exploration});
       assert.equal(result.exploration.version,1);
@@ -212,7 +212,7 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
       assert.deepEqual(result.exploration.gaps,[]);
     }else if(command==='explore'){
       task??=result.task;
-      const exploration={topic:'离线订单',summary:'讨论离线读取'};
+      const exploration={topic:'离线订单',summary:'讨论离线读取',coverage:[]};
       if(i>0)exploration.change={basis:'input',add:[arg]};
       result=finish(undefined,{exploration});
       assert.equal(result.exploration.version,i<4?1:i<7?2:3);

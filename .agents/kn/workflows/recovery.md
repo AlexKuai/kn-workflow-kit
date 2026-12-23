@@ -9,6 +9,8 @@
 
 ## 恢复交接
 
+仅在用户显式调用 `$kn-status` 时，在任务状态中展示响应的 coverageMarkdown 累计表和 exploration.summary 路径。注明对应探索版本及是否已结束，说明关键缺口，菜单仍取 next。旧任务没有记录时不推测历史覆盖情况。中断中的草稿不计入累计覆盖。恢复接续原主题记录，不能跳过待答问题或重复归档。
+
 探索任务展示探索版本、主题数、待移交需求与关键缺口。尚无首份规划时不要求基线或规划文件。continueAction 为 explore 时按[探索流程](explore.md)从原操作和 consultant 进度继续，保留先前自动规划的结果，不重新启动它。已完成主题的回执可从 exploration.latest 及对应记录找回，记录路径在 latest 末尾追加 `.json`（如 `topics/001.md.json`）。规划恢复直接使用 operation.input，不再次合并探索记录。
 
 若返回尚未结束的 autoPlan 且 continueAction 为 plan 或 review-plan，在处理检查点和待答问题后按[自动规划流程](auto-plan.md)接续原命令，保留已用次数。遇到 PA 时按[顾问协议](advisor.md)从已保存的阶段继续，只能接续原顾问。status 另列停滞依据、PA 进度、配置、缺口与采纳理由。status 展示步骤和计数，不触发继续。若自动规划已结束但用户丢失回执，按 autoPlan.steps 中各 path 及其 .json 只读还原结果和当时的角色配置，标明来源，区分本次状态查询。已结束的自动规划不因恢复绑定而重新开始。

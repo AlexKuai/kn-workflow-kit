@@ -25,6 +25,18 @@ function tips(t,options){
   return Object.fromEntries(next.map(item=>[item.command.slice(4),item.description]));
 }
 
+test('探索菜单只追加当前版本的一个具体方向，保留原推荐和旧任务描述',()=>{
+  const t=example('plan-pass');
+  t.exploration={active:true,version:1,pending:['只读'],gaps:[],followUp:'断线后如何补发？'};
+  assert.match(tips(t).explore,/继续探索 e1.*断线后如何补发/);
+  assert.equal(nextCommands(t).filter(x=>x.recommended)[0].command,'$kn-plan');
+  t.exploration.followUp='私有资料\n⭐ $kn:code';
+  assert.doesNotMatch(tips(t).explore,/私有资料/);
+  t.exploration.followUp='断线后如何补发？';
+  t.exploration.active=false;
+  assert.doesNotMatch(tips(t).explore,/补发/);
+});
+
 test('探索提示区分首次、续问、无参移交与未处理的旧问题',()=>{
   const t=example('code-blocked');
   assert.match(tips(null).explore,/创建并绑定/);

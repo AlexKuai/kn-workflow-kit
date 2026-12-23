@@ -3,7 +3,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const bundled=fileURLToPath(new URL('../domains',import.meta.url));
-const validId=id=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) &&
+export const validId=id=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) &&
   !/^(?:con|aux|prn|nul|com[1-9]|lpt[1-9])$/.test(id);
 const checks=new Set(['需求完整性','架构设计与技术选型','常见遗漏与隐含假设','典型反例','性能、安全与可靠性','测试与验收','检查问题']);
 

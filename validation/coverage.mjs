@@ -5,7 +5,7 @@ import {createSuite} from './unit.mjs';
 import {evaluate,formatReport} from './coverage-report.mjs';
 
 // 单独核对业务场景。即使分支覆盖率达标，也不能跳过关键门禁。
-const required=new Set(['权限','探索','领域','结论','自动','基线','收敛','身份','仲裁','网页','证据','归档','回执']);
+const required=new Set(['权限','探索','领域','联合探索','结论','自动','基线','收敛','身份','仲裁','网页','证据','归档','回执']);
 const project=createSuite();
 const previous=process.cwd();
 const stats={passed:0,failed:0,skipped:0};
