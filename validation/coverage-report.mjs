@@ -1,5 +1,5 @@
 const core=['rules','auto-plan','convergence','panel','verification','explore'];
-const other=['advisor','guidance','questions','naming','review-output','runtime','threads','store','workspace'];
+const other=['domains','advisor','guidance','questions','naming','review-output','runtime','threads','store','workspace'];
 const metrics=[['Line','行',90],['Function','函数',95],['Branch','分支',85]];
 const script=name=>'.agents/kn/scripts/'+name+'.mjs';
 const modules=[...core.map(script),...other.map(script),'plugin/install.mjs'];

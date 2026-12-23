@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
 import {root} from './skills.mjs';
 
 function source(ctx){
@@ -15,6 +16,22 @@ function source(ctx){
   }
   return dir;
 }
+
+test('新增领域只加一份文档即可打包，非法内置文档中止构建，项目资料永远不打包',async ctx=>{
+  const dir=source(ctx);
+  const {packageFiles}=await import(pathToFileURL(path.join(dir,'plugin/build.mjs')).href);
+  const filename=path.join(dir,'.agents/kn/domains/future-domain.md');
+  const sample='# 新领域\n\n关键词：设备、离线\n\n## 适用范围\n设备同步\n\n## 需求完整性\n断网时如何保存记录？\n';
+  fs.mkdirSync(path.dirname(filename),{recursive:true});
+  fs.writeFileSync(filename,sample);
+  fs.mkdirSync(path.join(dir,'.kn/domains'),{recursive:true});
+  fs.writeFileSync(path.join(dir,'.kn/domains/hidden.md'),sample+'本地私有资料');
+  const files=packageFiles();
+  assert.equal(files['kn/domains/future-domain.md'],sample);
+  assert.doesNotMatch(JSON.stringify(files),/本地私有资料/);
+  fs.writeFileSync(filename,'# 没有实际检查内容');
+  assert.throws(()=>packageFiles(),/future-domain\.md/);
+});
 
 test('解压源码后无需 Git 或依赖，查询版本不构建，重复离线构建输出正确摘要',ctx=>{
   const cwd=source(ctx);

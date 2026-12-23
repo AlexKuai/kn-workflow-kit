@@ -86,7 +86,17 @@
       "scripts/auto-plan.mjs",
       "workflows/explore.md",
       "workflows/explore-orientation.md",
-      "workflows/explore-domains.md"
+      "workflows/explore-domains.md",
+      "domains/authentication.md",
+      "domains/realtime.md",
+      "domains/dashboard.md",
+      "domains/api.md",
+      "domains/database.md",
+      "domains/search.md",
+      "domains/file-management.md",
+      "domains/caching.md",
+      "domains/testing.md",
+      "domains/deployment.md"
     ],
     "reuseNotes": "licenses/复用对照.md"
   },

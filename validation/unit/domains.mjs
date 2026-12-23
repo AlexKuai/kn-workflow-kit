@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {catalog,builtinDomains,parseDomain} from '../../.agents/kn/scripts/domains.mjs';
+
+const sample='# 显示策略\n\n关键词：视图、选中、视图\n\n## 适用范围\n楼层切换\n\n## 需求完整性\n切换楼层后，选中项是否仍然可见？\n';
+function fixture(ctx){
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'kn-domains-'));
+  ctx.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:4}));
+  const builtin=path.join(root,'builtin'),project=path.join(root,'工程');
+  const dir=path.join(project,'.kn','domains');
+  fs.mkdirSync(builtin);
+  fs.mkdirSync(project);
+  fs.writeFileSync(path.join(builtin,'viewer.md'),sample);
+  return {builtin,project,dir};
+}
+
+test('领域文档支持中文、英文标点与 Windows 换行，缺少元数据或检查内容时拒绝',()=>{
+  const meta=parseDomain('\ufeff'+sample.replaceAll('\n','\r\n'));
+  assert.equal(meta.title,'显示策略');
+  assert.equal(meta.scope,'楼层切换');
+  assert.deepEqual(meta.keywords,['视图','选中']);
+  assert.deepEqual(parseDomain(sample.replace('：视图、选中、视图',': 视图, 选中')).keywords,meta.keywords);
+  for(const invalid of [sample.replace('# 显示策略',''),sample.replace('视图、选中、视图',' 、 '),
+    sample.replace('楼层切换',''),sample.replace('适用范围','概念'),sample.split('切换楼层')[0],
+    sample.replace('需求完整性','参考资料'),sample.replace('切换楼层后，选中项是否仍然可见？','<!-- 请补充 -->')]){
+    assert.throws(()=>parseDomain(invalid));
+  }
+});
+
+test('[领域] 索引只返回元数据，按有效标识读取并区分内置与项目来源，无目录时不写入',ctx=>{
+  const {builtin,project,dir}=fixture(ctx);
+  const initial=catalog({builtin,project});
+  assert.deepEqual(initial.domains,[{id:'viewer',source:'builtin',title:'显示策略',scope:'楼层切换',keywords:['视图','选中']}]);
+  assert.deepEqual(initial.warnings,[]);
+  assert.equal(fs.existsSync(path.join(project,'.kn')),false);
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(dir,'viewer.md'),sample.replace('显示策略','本项目显示策略'));
+  fs.writeFileSync(path.join(dir,'my-sdk.md'),sample);
+  fs.writeFileSync(path.join(dir,'ignored.txt'),'不应读取');
+  const read=catalog({builtin,project,ids:['viewer','viewer']});
+  assert.deepEqual(read.domains.map(x=>x.source),['builtin','project']);
+  assert.ok(read.domains[1].content.includes('本项目显示策略'));
+  assert.equal(read.domains[0].content,sample);
+  assert.equal(catalog({builtin,project}).domains.length,3);
+  fs.unlinkSync(path.join(dir,'my-sdk.md'));
+  const unknown=catalog({builtin,project,ids:['my-sdk']});
+  assert.deepEqual(unknown.domains,[]);
+  assert.equal(unknown.warnings.length,1);
+  for(const id of ['../viewer','..\\viewer','a/b','viewer.md','A','a--b','c:','-a','', 'nul']){
+    assert.throws(()=>catalog({builtin,project,ids:[id]}));
+  }
+});
+
+test('非法内置领域导致打包失败，错误的项目文件只给出警告且不回显正文',ctx=>{
+  const {builtin,project,dir}=fixture(ctx);
+  fs.mkdirSync(dir,{recursive:true});
+  for(const [name,data] of [['MixedCase.md',sample],['bad.md','private value'],['bytes.md',Buffer.from([255])],
+    ['large.md',sample+'a'.repeat(65536)]]){
+    const file=path.join(builtin,name);
+    fs.writeFileSync(file,data);
+    assert.throws(()=>builtinDomains(builtin),err=>err.message.includes(name));
+    fs.renameSync(file,path.join(dir,name));
+  }
+  fs.mkdirSync(path.join(dir,'nested.md'));
+  const result=catalog({builtin,project});
+  assert.deepEqual(result.domains.map(x=>x.id),['viewer']);
+  assert.equal(result.warnings.length,5);
+  assert.deepEqual(catalog({builtin,project,ids:['mixedcase']}).domains,[]);
+  assert.doesNotMatch(JSON.stringify(result),/private value/);
+  fs.unlinkSync(path.join(builtin,'viewer.md'));
+  assert.throws(()=>builtinDomains(builtin));
+});
+
+test('领域读取跳过链接文件和目录，包括整个 .kn 指向项目外的情况',ctx=>{
+  const {builtin,project,dir}=fixture(ctx);
+  const remote=path.join(project,'outside.md');
+  fs.writeFileSync(remote,sample);
+  fs.mkdirSync(dir,{recursive:true});
+  const alias=path.join(dir,'alias.md');
+  if(process.platform==='win32')fs.linkSync(remote,alias);
+  else fs.symlinkSync(remote,alias);
+  const check=()=>{
+    const r=catalog({builtin,project});
+    assert.equal(r.domains.length,1);
+    assert.equal(r.warnings.length,1);
+  };
+  check();
+  fs.unlinkSync(alias);
+  for(const folder of [dir,path.dirname(dir)]){
+    fs.rmdirSync(folder);
+    fs.symlinkSync(builtin,folder,process.platform==='win32'?'junction':'dir');
+    check();
+    fs.unlinkSync(folder);
+  }
+  const link=path.join(path.dirname(builtin),'linked');
+  fs.symlinkSync(builtin,link,process.platform==='win32'?'junction':'dir');
+  assert.throws(()=>builtinDomains(link+path.sep),/目录/);
+});

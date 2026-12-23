@@ -1,5 +1,6 @@
 import './rules.mjs';
 import './explore.mjs';
+import './domains.mjs';
 import './guidance.mjs';
 import './planning.mjs';
 import './panel.mjs';
