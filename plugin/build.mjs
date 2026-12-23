@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {pack} from './npm.mjs';
+import {builtinDomains} from '../.agents/kn/scripts/domains.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -13,10 +14,10 @@ const skills=['explore','plan','auto-plan','review-plan','code','review-code','s
 
 // 只收录明确分发的文件，避免把本地任务、开发配置或临时脚本放入离线包。
 const resources={
-  scripts:'advisor auto-plan convergence explore guidance kn layout naming panel questions review-output rules runtime store threads verification workspace'.split(' ').map(s=>s+'.mjs'),
+  scripts:'advisor auto-plan convergence domains explore guidance kn layout naming panel questions review-output rules runtime store threads verification workspace'.split(' ').map(s=>s+'.mjs'),
   workflows:'advisor auto-plan code explore explore-orientation explore-checks explore-domains plan protocol recovery review'.split(' ').map(s=>s+'.md'),
   reviewers:'browser code convergence independent plan'.split(' ').map(s=>s+'.md'),
-  templates:['panel.md','result.md'],
+  templates:['domain.md','panel.md','result.md'],
   licenses:['compound-engineering-plugin.txt','gsd-core.txt','gstack.txt','superpowers.txt','复用对照.md','sources.json']
 };
 
@@ -28,7 +29,8 @@ export function packageFiles(version=config.version){
     'kn/version.json':json({...config,version,plugin:true}),
     'kn/LICENSE':read('.agents/kn/LICENSE')
   };
-  const pluginText=text=>text.replaceAll('$kn-','$kn:').replaceAll('node .agents/kn/scripts/kn.mjs','node "<插件根>/kn/scripts/kn.mjs"');
+  const pluginText=text=>text.replaceAll('$kn-','$kn:').replace(/node \.agents\/kn\/scripts\/(kn|domains)\.mjs/g,'node "<插件根>/kn/scripts/$1.mjs"');
+  for(const {id,content} of builtinDomains())files['kn/domains/'+id+'.md']=pluginText(content);
   for(const [dir,list] of Object.entries(resources)){
     for(const name of list){
       const file='kn/'+dir+'/'+name;

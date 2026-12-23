@@ -40,12 +40,21 @@ try{
   assert.match(run([upgrade,'status']),/插件版本较旧，请执行 node kn-workflow-kit\.mjs setup/);
   const installed=()=>JSON.parse(fs.readFileSync(path.join(home,'kn-workflow-kit/.kn-install.json')));
   const old=installed();
+  const custom=path.join(cwd,'.kn/domains/inspection.md');
+  const example=fs.readFileSync(path.join(old.installedPath,'kn/templates/domain.md'));
+  fs.mkdirSync(path.dirname(custom),{recursive:true});
+  fs.writeFileSync(custom,example);
   assert.match(run([upgrade,'setup']),/Codex 技能发现 10\/10[\s\S]*升级成功/);
   assert.match(run([file,'setup'],false),/拒绝降级/);
   assert.match(run([file,'upgrade'],false),/拒绝降级/);
   const current=installed();
   assert.notEqual(current.installedPath,old.installedPath);
   assert.equal(current.version,nextVersion);
+  const domains=path.join(current.installedPath,'kn/scripts/domains.mjs');
+  const lookup=JSON.parse(run([domains,'read','inspection','3d-graphics']));
+  assert.deepEqual(lookup.domains.map(x=>[x.id,x.source]),[['3d-graphics','builtin'],['inspection','project']]);
+  assert.deepEqual(lookup.warnings,[]);
+  assert.deepEqual(fs.readFileSync(custom),example);
   assert.ok(run([file,'status']).includes('插件版本 '+nextVersion));
   const discovery=run([path.resolve('validation/discovery.mjs'),'--plugin',current.installedPath]);
   console.log(discovery);
@@ -129,5 +138,6 @@ try{
   assert.ok(!fs.existsSync(bin));
   assert.ok(!fs.existsSync(path.join(home,'kn-workflow-kit')));
   assert.deepEqual(fs.readFileSync(task),before);
+  assert.deepEqual(fs.readFileSync(custom),example);
   console.log('离线 npm 安装、单文件迁移、任务恢复、重装 CLI、升级和完整卸载通过');
 }finally{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:4});}
