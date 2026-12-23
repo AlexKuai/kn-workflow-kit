@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import {advisorStep,invalidateAdvisor,revisionQuestion,validateRevision} from './advisor.mjs';
 import {beginAuto,advanceAuto} from './auto-plan.mjs';
+import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from './explore.mjs';
 import {recordConvergence} from './convergence.mjs';
 import {renderReview,renderArchive} from './review-output.mjs';
 import {implementation,checkArchive} from './verification.mjs';
@@ -10,15 +11,16 @@ import { randomUUID } from 'node:crypto';
 import { authorize, check, hasText, planTarget, review, revise } from './rules.mjs';
 import { hash, safePath, dirOf, read, snapshot, write } from './workspace.mjs';
 import { ask, answer, requireAnswered } from './questions.mjs';
-import { session, hasSession, now, all, create, save, inspect, locked, result, view, setHead } from './store.mjs';
+import { session, hasSession, now, all, create, initBaseline, save, inspect, locked, result, view, setHead } from './store.mjs';
 
 const [cmd = 'status', ...args] = process.argv.slice(2);
 const planning = cmd==='plan' || cmd==='auto-plan';
-const namedPlan = planning && args.length>1 && args[0] === '--title';
-const input = namedPlan ? args[3] : args.join(' ').trim();
+const entry = planning || cmd==='explore';
+const named = entry && args.length>1 && args[0] === '--title';
+const input = named ? args[3] : args.join(' ').trim();
 const mine = () => all().find(t => t.owner === session);
 const output = data => console.log(JSON.stringify(data,null,2));
-const phases = ['plan','code','review-plan','review-code'];
+const phases = ['plan','code','review-plan','review-code','explore'];
 
 function openOperation(t, action, text, snap) {
   const id = randomUUID();
@@ -27,6 +29,8 @@ function openOperation(t, action, text, snap) {
     draft:prefix+'draft.md', payload:prefix+'result.json', notes:[], web:t.web || snap.web};
   fs.mkdirSync(safePath(dirOf(t),prefix),{recursive:true,mode:0o700});
   fs.mkdirSync(safePath(dirOf(t),'evidence',id),{recursive:true,mode:0o700});
+  // 首份规划前只留操作起点的文件摘要。恢复只传入原摘要值，不能覆盖现场。
+  if(action==='explore' && !t.baseline && snap.files)setHead(t,snap);
 }
 
 // 只有显式重建时才接受启动时已确认的外改版本。自动修订不继承这项例外。
@@ -62,6 +66,7 @@ function resume(t) {
     // Rotate both the operation ID and writable paths on takeover.
     openOperation(target,was.action,was.input,{digest:was.base,web:was.web});
     Object.assign(target.op,{previous:was.id,notes:was.notes,resumed:now()});
+    if(was.consultant)target.op.consultant=was.consultant;
     if(was.action.startsWith('review-')){
       if(was.panel)target.op.panel=was.panel;
       else startPanel(target,inspect(target).changes,true);
@@ -77,16 +82,19 @@ function resume(t) {
 }
 
 function start(t,action,text) {
-  if (!t) t = create(text,namedPlan ? args[1] : undefined);
+  if (!t) t = create(text,named ? args[1] : undefined, action==='explore');
+  if(action==='explore')prepareExplore(t);
+  if(planning && t.state==='exploring' && !t.baseline)initBaseline(t);
   const env = inspect(t);
   if (env.planChanged) check(planning && hasText(text),'规划文件发生外部变化，请明确依据并重新规划');
   const snap = env.current;
   if (env.drift) {
     check(process.env.KN_ACCEPT_CHANGES === snap.digest,'发现工作区变化，确认归属后携带当前 fingerprint 重试');
-    t.decisions.push('工作区变更已确认 ' + now() + ' ' + JSON.stringify(env.external.map(x=>x.path)));
+    if(action!=='explore')t.decisions.push('工作区变更已确认 ' + now() + ' ' + JSON.stringify(env.external.map(x=>x.path)));
     if (!env.planChanged) t.state = view(t,env).state;
     setHead(t,snap);
   }
+  if(planning)text=planningInput(t,text);
   if(action==='auto-plan'){
     action=beginAuto(t,text,env);
     if(!action){
@@ -95,7 +103,7 @@ function start(t,action,text) {
       save(t,'auto-ready',{report:t.autoPlan.existing});
       return result(t,{reviewMarkdown});
     }
-  }else delete t.autoPlan;
+  }else if(action!=='explore')delete t.autoPlan;
   openOperation(t,action,text,snap);
   if(action.startsWith('review-'))startPanel(t,env.changes);
   save(t,'begin',{action,input:text,id:t.op.id});
@@ -139,6 +147,7 @@ function unavailable(t) {
   write(safePath(dirOf(t),file),body);
   write(safePath(dirOf(t),file+'.json'),data);
   t.artifacts.push({action:op.action,path:file,hash:hash(body),round:t.round,plan:t.plan,code:t.code});
+  leaveExplore(t,op.action);
   delete t.op;
   advanceAuto(t,op.action,file);
   save(t,'review-unavailable',{reason,old:op});
@@ -165,15 +174,17 @@ function finish(t) {
   const env = inspect(t);
   const action = op.action;
   check(!invalidPlan(t,env),'规划发生变化，请先恢复并明确重建依据');
-  check(action === 'code' || env.current.digest === op.base,'评审或规划期间工作区发生变化，请检查归属并重新开始');
+  check(action === 'code' || env.current.digest === op.base,'探索、评审或规划期间工作区发生变化，请检查归属并重新开始');
   if(action==='plan')validateRevision(t,data);
-  if (data.decisions !== undefined) {
+  if (action!=='explore' && data.decisions !== undefined) {
     check(Array.isArray(data.decisions) && data.decisions.every(hasText),'decisions 必须是字符串数组');
     t.decisions.push(...data.decisions);
   }
   const web = t.web || env.current.web || op.web || data.web === true;
   let name,matrix,reviewMarkdown;
-  if (action === 'plan') {
+  if(action==='explore'){
+    name=archiveTopic(t,data);
+  } else if (action === 'plan') {
     const target=planTarget(t);
     check(data.scopeChanged===undefined || typeof data.scopeChanged==='boolean','scopeChanged 必须是布尔值');
     if(data.testMatrix!==undefined){
@@ -199,9 +210,9 @@ function finish(t) {
     name = 'reviews/' + t.reviews.length + '-' + phase + '.md';
   }
   data.runtime=receipt({main:data.runtime.main,reviewers:op.panel && data.runtime.reviewers,
-    advisor:action==='plan' && data.runtime.advisor},op.panel?.roles);
+    advisor:['plan','explore'].includes(action) && data.runtime.advisor},op.panel?.roles);
   if(action.startsWith('review-'))({body,reviewMarkdown}=reviewReport(t,data,body));
-  t.web = web;
+  if(action!=='explore')t.web = web;
   if(matrix)write(file(matrix.path),data.testMatrix);
   write(file(name),body);
   write(file(name+'.json'),data);
@@ -210,10 +221,13 @@ function finish(t) {
   }
   t.artifacts.push({action,path:name,hash:hash(body),round:t.round,plan:t.plan,code:t.code,matrix,
     ...(action==='plan' && data.scopeChanged===true?{scopeChanged:true}:{})});
-  setHead(t,env.current);
+  if(action!=='explore'){
+    setHead(t,env.current);
+    leaveExplore(t,action);
+  }
   delete t.op;
   // 同一事务同时提交本步和下一步检查点，恢复时无需猜测是否要重跑。
-  const next=advanceAuto(t,action,name);
+  const next=action!=='explore' && advanceAuto(t,action,name);
   if(next){
     openOperation(t,next,'',env.current);
     if(next==='review-plan')startPanel(t,env.changes);
@@ -253,8 +267,9 @@ function run() {
     const op=currentOp(t),env=inspect(t);
     check(!invalidPlan(t,env) && env.current.digest===op.base,'顾问分析依据变化，请先恢复或重启');
     const stage=args[1];
-    advisorStep(t,stage,stage==='unavailable'?args.slice(2).join(' ').trim():read(safePath(dirOf(t),op.payload)));
-    save(t,'advisor',{id:op.id,stage,advisor:t.autoPlan.advisor});
+    const step=op.action==='explore'?consult:advisorStep;
+    step(t,stage,stage==='unavailable'?args.slice(2).join(' ').trim():read(safePath(dirOf(t),op.payload)));
+    save(t,'advisor',{id:op.id,stage,advisor:op.consultant??t.autoPlan.advisor});
     return result(t);
   }
   if(cmd==='panel'){
@@ -287,11 +302,14 @@ function run() {
     const env=inspect(t);
     check(!invalidPlan(t,env),'规划发生变化，请先恢复并明确重建依据');
     const snap=env.current;
-    check(snap.digest === t.head || process.env.KN_ACCEPT_CHANGES === snap.digest,
+    check(snap.digest === (t.head??old.base) || process.env.KN_ACCEPT_CHANGES === snap.digest,
       '先确认工作区变化，携带当前 fingerprint 重试');
     if(snap.digest!==old.base)invalidateAdvisor(t);
-    setHead(t,snap);
+    if(old.action==='explore' && env.drift)t.state=view({...t,op:null},env).state;
+    if(t.baseline)setHead(t,snap);
     openOperation(t,old.action,old.input,snap);
+    if(old.consultant)t.op.consultant=snap.digest===old.base?old.consultant:
+      {...old.consultant,status:'unavailable',gap:'工作区已变化，原 EA 依据失效'};
     if(old.action.startsWith('review-'))startPanel(t,env.changes);
     t.op.notes = old.notes;
     save(t,'restart',{old,reason});
@@ -312,13 +330,13 @@ function run() {
 try {
   check(Number(process.versions.node.split('.')[0])>=22,'需要 Node.js 22+');
   check(hasSession,'缺少线程标识，请为当前会话指定独立的 KN_SESSION_ID');
-  if (namedPlan) check(args.length===4 && args[2]==='--' && hasText(input),
+  if (named) check(args.length===4 && args[2]==='--' && hasText(input),
     '命名规划需要独立的名称及完整需求参数');
   if (cmd==='status') output(run());
   else {
     // Only preflight unbound sessions. Bound sessions need a fresh workspace view under lock.
     if (!['checkpoint','finish','restart'].includes(cmd) && !mine()) authorize(null,cmd,input);
-    output(locked(run,planning ? 5000 : 0));
+    output(locked(run,entry ? 5000 : 0));
   }
 } catch (e) {
   let state = {};

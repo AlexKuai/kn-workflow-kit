@@ -1,11 +1,11 @@
 import {requestAdvisor} from './advisor.mjs';
 import {randomUUID} from 'node:crypto';
-import {check,hasText,inCode} from './rules.mjs';
+import {check,hasText,inCode,pending} from './rules.mjs';
 import {validateBaseline} from './convergence.mjs';
 
 // 菜单与实际启动共用只读判断。执行时重新检查，不能采信先前菜单里的结论。
 export function autoEntry(t,input,env){
-  if(hasText(input))return 'plan';
+  if(hasText(input) || pending(t))return 'plan';
   check(t.plan && !inCode(t) && !env.planChanged,'自动规划需要需求或修订依据');
   const last=t.reviews.at(-1);
   if(t.state==='planned' || !last || last.phase!=='plan' || last.plan!==t.plan ||

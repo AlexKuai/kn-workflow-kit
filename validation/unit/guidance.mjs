@@ -25,7 +25,21 @@ function tips(t,options){
   return Object.fromEntries(next.map(item=>[item.command.slice(4),item.description]));
 }
 
-test('十四种状态的菜单说明覆盖九条命令，按轮次、版本和评审结论区分动作',()=>{
+test('探索提示区分首次、续问、无参移交与未处理的旧问题',()=>{
+  const t=example('code-blocked');
+  assert.match(tips(null).explore,/创建并绑定/);
+  assert.match(tips(t).explore,/保留原阶段/);
+  t.exploration={active:true,version:2,pending:['新需求'],gaps:[]};
+  const ready=tips(t);
+  assert.match(ready.explore,/继续探索 e2/);
+  assert.match(ready.plan,/探索 e2.*第 2 轮.*v14.*\n.*阻塞/);
+  assert.match(ready['auto-plan'],/自动评审/);
+  assert.match(tips(t,{active:{...t,state:'plan-changed'}}).plan,/重建依据/);
+  t.op={action:'explore'};
+  assert.match(tips(t).resume,/中断的探索/);
+});
+
+test('十四种状态的菜单说明覆盖十条命令，按轮次、版本和评审结论区分动作',()=>{
   const cases={
     idle:{plan:/新任务.*第 1 轮/,'auto-plan':/新任务.*自动评审/,status:/未结束/},
     paused:{resume:/恢复.*任务/,plan:/新任务/},

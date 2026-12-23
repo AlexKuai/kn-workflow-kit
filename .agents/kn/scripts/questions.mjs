@@ -60,6 +60,6 @@ export function answer(t, args, at) {
   const reply = {id,raw,value,...(q.issues?{issues:q.issues,decision:'D'+(t.decisions.length+1)}:{}),...(q.roles?{roles:q.roles}:{})};
   const note = q.title+'\n用户确认：'+value;
   t.op.notes.push({at,note,answer:reply});
-  t.decisions.push(note);
+  if(t.op.action!=='explore')t.decisions.push(note);
   return reply;
 }

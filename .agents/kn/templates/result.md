@@ -1,5 +1,7 @@
 # 命令结果文件
 
+探索操作只使用[探索结果契约](../workflows/explore.md)，不要填写下方 decisions 等规划字段。
+
 operation.draft 为完整 UTF-8 Markdown，operation.payload 是单个 UTF-8 JSON 对象。路径均相对当前任务。以下示例中的值只示意结构，必须根据实际工作填写，不能照抄示例证据。
 
 ```json

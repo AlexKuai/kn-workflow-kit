@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {createSuite} from './unit.mjs';
 import {evaluate,formatReport} from './coverage-report.mjs';
 
-const core=['rules','auto-plan','convergence','panel','verification'];
+const core=['rules','auto-plan','convergence','panel','verification','explore'];
 function sample(){
   const files=core.map(name=>({
     path:'.agents/kn/scripts/'+name+'.mjs',lines:[{line:1,count:1},{line:2,count:0}],
@@ -16,7 +16,7 @@ function sample(){
   return {files,passed:12,failed:0,skipped:0,missing:[]};
 }
 
-test('五个模块按实际数量加权，门槛允许相等，辅助模块不参与合计',()=>{
+test('六个模块按实际数量加权，门槛允许相等，辅助模块不参与合计',()=>{
   const input=sample();
   input.files.push({...input.files[0],path:'plugin/install.mjs',coveredLineCount:20});
   const report=evaluate(input);

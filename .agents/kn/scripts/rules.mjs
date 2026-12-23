@@ -3,6 +3,8 @@ import {commandPrefix} from './layout.mjs';
 // The first action is the sole recommendation. All interfaces consume this table.
 const routes = {
   idle: ['plan', 'resume'],
+  exploring: [],
+  'explore-ready': ['plan'],
   paused: ['resume', 'plan'],
   interrupted: ['resume', 'pause'],
   'plan-changed': ['plan'],
@@ -21,9 +23,17 @@ const routes = {
 export const hasText = value => typeof value === 'string' && value.trim().length > 0;
 export const check = (ok, message) => { if (!ok) throw new Error(message); };
 export const inCode = t => t.state === 'coded' || t.state.startsWith('code-');
-export const required = t => !t || inCode(t) || t.state === 'plan-changed' || !t.issues.some(i => i.phase === 'plan' && i.status === 'open');
+export const pending = t => !!t?.exploration?.pending.length;
+export const required = t => autoRequired(t) || (!pending(t) && !t.issues.some(i => i.phase === 'plan' && i.status === 'open'));
 
-const autoRequired=t=>!t || inCode(t) || t.state==='plan-changed';
+const autoRequired=t=>!t || t.state==='plan-changed' || (inCode(t) && !pending(t));
+
+// 探索只影响可执行动作。保留原阶段供换轮、撤回和外改检查使用。
+export function workflowState(t){
+  if(t.state==='plan-changed' || !t.exploration?.active)return t.state;
+  if(!pending(t))return t.plan?t.state:'exploring';
+  return t.exploration.gaps.length?'exploring':'explore-ready';
+}
 
 // 从持久化阶段计算下一份规划。临时显示的 plan-changed 可能覆盖实现阶段。
 export function planTarget(t){
@@ -33,16 +43,18 @@ export function planTarget(t){
 }
 
 export function menu(t, paused = false) {
-  const state = !t ? paused ? 'paused' : 'idle' : t.op ? 'interrupted' : t.state;
+  const state = !t ? paused ? 'paused' : 'idle' : t.op ? 'interrupted' : workflowState(t);
   const actions = [...routes[state]];
   if(state==='plan-advice' && t.autoPlan?.reason==='ready'){
     actions.splice(actions.indexOf('code'),1);
     actions.unshift('code');
   }
   if(actions.includes('plan'))actions.push('auto-plan');
+  if(!['interrupted','plan-changed'].includes(state))actions.push('explore');
   actions.push('status');
   if (t && !actions.includes('pause')) actions.push('pause');
   const args = {
+    explore: t?.exploration?.active ? '[补充内容或新主题]' : '<想法或探索主题>',
     'auto-plan': autoRequired(t) ? '<需求或修订内容>' : '[补充内容]',
     plan: required(t) ? '<需求或修订内容>' : '[补充内容]',
     code: '[实现约束或修复说明]', 'review-plan': '[补充信息]', 'review-code': '[补充信息]',
@@ -55,6 +67,7 @@ export function menu(t, paused = false) {
 
 export function authorize(t, action, input) {
   check(menu(t).some(x => x.command === commandPrefix + action), '当前状态不允许执行该命令');
+  if(action==='explore' && !t?.exploration?.active)check(hasText(input),'请提供想法或探索主题');
   if ((action === 'plan' && required(t)) || (action==='auto-plan' && autoRequired(t))) check(hasText(input), '请提供需求或修订内容');
   if (['done', 'status'].includes(action)) check(!input, '该命令不接受参数');
 }

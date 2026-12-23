@@ -108,13 +108,15 @@ export async function querySkills([exe,...args],home,cwd,timeout=25000){
 }
 
 async function setupReport(cli,before,info,files,command,warning=''){
+  const expected=Object.keys(files).filter(f=>/^skills\/[^/]+\/SKILL\.md$/.test(f));
+  const count=expected.length;
   const changed=before?.version!==info.version;
   const result=!before?'安装成功':changed?'升级成功':'验证通过';
   const action=!before?'首次安装':changed?'自动升级 '+before.version+' → '+info.version:'版本一致，无需更新';
   const report=[
     '执行操作  '+action,
     '插件版本  '+info.version+' · 版本一致',
-    '插件注册正常 · 已启用 · 安装文件完整 · 技能文件 9/9',
+    '插件注册正常 · 已启用 · 安装文件完整 · 技能文件 '+count+'/'+count,
     '手册 '+path.join(info.installedPath,'kn','用户手册.md')
   ];
   if(warning)report.push(warning);
@@ -123,7 +125,6 @@ async function setupReport(cli,before,info,files,command,warning=''){
     cwd=fs.mkdtempSync(path.join(os.tmpdir(),'kn-check-'));
     const {skills}=await cli.skills(cwd);
     const found=skills.filter(s=>s.name?.startsWith('kn:'));
-    const expected=Object.keys(files).filter(f=>/^skills\/[^/]+\/SKILL\.md$/.test(f));
     for(const file of expected){
       const name='kn:'+file.split('/')[1];
       const matches=found.filter(s=>s.name===name);
@@ -133,7 +134,7 @@ async function setupReport(cli,before,info,files,command,warning=''){
       ensure(skill.scope==='user' && same(skill.path,path.join(info.installedPath,file),'isFile'),
         name+' 来源异常');
     }
-    ensure(found.length===9 && expected.length===9,'KN 技能数量异常');
+    ensure(found.length===count,'KN 技能数量异常');
   }catch(error){
     const state=before && changed?'已升级':'已安装';
     throw Error([...report,'插件'+state+'，Codex 技能发现未通过。'+error.message,
@@ -141,7 +142,7 @@ async function setupReport(cli,before,info,files,command,warning=''){
   }finally{
     if(cwd)fs.rmSync(cwd,{recursive:true,force:true,maxRetries:4});
   }
-  return [...report,'Codex 技能发现 9/9','最终结果  '+result,
+  return [...report,'Codex 技能发现 '+count+'/'+count,'最终结果  '+result,
     '请在项目根目录开启新的 Codex 会话，发送 $kn:status。桌面端请先重启。'].join('\n');
 }
 
@@ -190,10 +191,13 @@ function verify(cli,root,info,requireEnabled=false){
   const hashes=tree(info.installedPath);
   const source=tree(pluginDir(root));
   ensure(Object.entries(source).every(([file,hash])=>hashes[file]===hash),'插件缓存校验失败');
+  // 升级前校验旧安装时，1.1.x 及更早的分发包尚无 explore。
+  const skills=['plan','auto-plan','code','review-plan','review-code','status','pause','resume','done'];
+  if(compare(info.version,'1.2.0')>=0 || source['skills/explore/SKILL.md'])skills.push('explore');
   const count=Object.keys(source).filter(key=>/^skills\/[^/]+\/SKILL\.md$/.test(key)).length;
-  ensure(count===9,'插件技能不完整');
+  ensure(count===skills.length && skills.every(s=>source['skills/'+s+'/SKILL.md']),'插件技能不完整');
   const status='KN Workflow Kit '+info.version+' · 当前用户 · '+(item.enabled?'已启用':'已停用')+
-    ' · 技能 '+count+'/9\n手册 '+path.join(info.installedPath,'kn','用户手册.md');
+    ' · 技能 '+count+'/'+skills.length+'\n手册 '+path.join(info.installedPath,'kn','用户手册.md');
   return {status,enabled:item.enabled};
 }
 function activate(cli,root,version){

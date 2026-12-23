@@ -41,7 +41,7 @@ test('手册目录、章节、相对链接和场景标记可用',()=>{
   }
   assert.ok(fs.readFileSync(path.join(root,'README.md'),'utf8').includes('](.agents/kn/用户手册.md)'));
   assert.deepEqual(Object.keys(args).sort(),expected.map(k=>'$'+k));
-  assert.deepEqual(states.map(row=>row[0]).sort(),['idle','paused','interrupted','plan-changed','planned',
+  assert.deepEqual(states.map(row=>row[0]).sort(),['idle','paused','interrupted','exploring','explore-ready','plan-changed','planned',
     'plan-pass','plan-blocked','plan-advice','plan-incomplete','coded','code-pass','code-blocked','code-advice','code-incomplete'].sort());
   assert.deepEqual([...scenarios.keys()].sort(),Object.keys(cases).sort());
   assert.equal(scenarios.size,manual.match(/<!-- 场景 /g).length);
@@ -74,19 +74,22 @@ test('手册区分 CLI 恢复入口与任务恢复，覆盖原线程和解绑情
   ]);
 });
 
-test('逐项核对手册 14 种情形下的白名单、推荐项及参数规则',()=>{
+test('逐项核对手册 16 种情形下的白名单、推荐项及参数规则',()=>{
   for(const [state] of states) {
     const hasPlanIssues=['plan-advice','plan-blocked'].includes(state);
     const t=unbound.includes(state)?null:{state,op:state==='interrupted'?{}:null,
       issues:hasPlanIssues?[{phase:'plan',status:'open'}]:[]};
+    if(state.startsWith('explor'))t.exploration={active:true,pending:['订单查询'],gaps:state==='exploring'?['范围']:[]};
     const next=menu(t,state==='paused');
     checkMenu(state,next);
     for(const skill of expected) {
       const name='$'+skill, action=skill.slice(3);
       const item=next.find(x=>x.command===name);
       const optionalAuto=['planned','plan-blocked','plan-advice','plan-incomplete','plan-pass'].includes(state);
-      const label=name==='$kn-plan'?args[name].split(' 或 ')[hasPlanIssues?1:0]:
-        name==='$kn-auto-plan'?args[name].split(' 或 ')[optionalAuto?1:0]:args[name];
+      const ready=state==='explore-ready';
+      const label=name==='$kn-plan'?args[name].split(' 或 ')[hasPlanIssues||ready?1:0]:
+        name==='$kn-auto-plan'?args[name].split(' 或 ')[optionalAuto||ready?1:0]:
+        name==='$kn-explore'?args[name].split(' 或 ')[state.startsWith('explor')?1:0]:args[name];
       if(item) assert.equal(item.argument,label,state+' '+name);
       for(const input of ['','测试']) {
         const allowed=item && (input?label!=='':!label.startsWith('<'));
@@ -105,7 +108,7 @@ test('手册的首次规划、同轮 v13 和实现后换轮菜单与真实脚本
       const title=[x.recommended?'⭐':'•',x.command,x.argument].filter(Boolean).join(' ');
       return title+'\n   '+x.description.replaceAll('\n','\n   ');
     });
-    assert.equal(lines.length,commands?.length??6);
+    assert.equal(lines.length,commands?.length??7);
     assert.ok(manual.includes(lines.join('\n')),lines.join('\n'));
   }
   compare(s.doPlan());
@@ -127,6 +130,7 @@ const scenarios=new Map([...manual.matchAll(/<!-- 场景 (\w+) -->\n```text\n([\
   .map(([,name,body])=>[name,body.split('\n')]));
 // Each step independently specifies the expected result. ! means refusal without changes.
 const cases={
+  explore:['exploring','explore-ready','planned','plan-pass','explore-ready','planned','coded','explore-ready','planned'],
   automatic:['planned','plan-pass','coded'],
   stall:['planned','plan-pass','coded'],
   quick:['planned','plan-pass','coded','code-pass','done'],
@@ -179,11 +183,17 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
     // A bare resume in the switch example represents choosing A from the card.
     const detail=command==='resume'&&paused?paused:arg;
     let result=ok(command,...detail?[detail]:[]);
-    if(command==='plan'){
+    if(command==='explore'){
+      task??=result.task;
+      const exploration={topic:'离线订单',summary:'讨论离线读取'};
+      if(i>0)exploration.change={basis:'input',add:[arg]};
+      result=finish(undefined,{exploration});
+      assert.equal(result.exploration.version,i<4?1:i<7?2:3);
+    }else if(command==='plan'){
       if(!task){
         assert.notEqual(result.task,previous);
         task=result.task;round=1;plan=code=0;
-      } else if(state.startsWith('code'))round++;
+      } else if(!round || state.startsWith('code') || (name==='explore' && i===8))round++;
       plan++;
       result=finish(undefined,{handled:{F1:'已按案例修订'}});
     } else if(command==='auto-plan'){

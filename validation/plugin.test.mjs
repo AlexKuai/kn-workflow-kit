@@ -17,7 +17,7 @@ function temp(ctx){
   return dir;
 }
 
-test('插件带有本地清单、九条命令、协议、许可和插件版手册',()=>{
+test('插件带有本地清单、十条命令、协议、许可和插件版手册',()=>{
   const files=packageFiles();
   const meta=JSON.parse(files['.codex-plugin/plugin.json']);
   assert.equal(meta.name,'kn');
@@ -148,9 +148,9 @@ test('安装允许同一目录的路径别名，拒绝实际不同的市场目�
     if(result.installedRoot)result.installedRoot=path.toNamespacedPath(path.join(alias,'kn-workflow-kit'));
     return result;
   };
-  assert.match(manage(home,alternate,'install',files),/9\/9/);
+  assert.match(manage(home,alternate,'install',files),/10\/10/);
   assert.throws(()=>manage(home,()=>({marketplaces:[{name:'kn-local',root:home}]}),'uninstall',files),/其他 kn-local/);
-  assert.match(manage(home,cli,'status',files),/9\/9/);
+  assert.match(manage(home,cli,'status',files),/10\/10/);
 });
 
 test('首次激活失败会清理本次创建的市场，允许重新安装',ctx=>{
@@ -161,7 +161,7 @@ test('首次激活失败会清理本次创建的市场，允许重新安装',ctx
   };
   assert.throws(()=>manage(home,fail,'install',files),/无法启用/);
   assert.match(manage(home,cli,'status',files),/未安装/);
-  assert.match(manage(home,cli,'install',files),/9\/9/);
+  assert.match(manage(home,cli,'install',files),/10\/10/);
 });
 
 function setupFixture(ctx){
@@ -185,7 +185,7 @@ test('setup 首装、同版只查、升级与拒绝降级，保留手动命令',
   const {home,cli,calls,run,installed}=setupFixture(ctx);
   const files=packageFiles('2.0.0'),next=packageFiles('2.0.1');
   const result=await run();
-  for(const msg of ['首次安装','版本一致','已启用','技能文件 9/9','Codex 技能发现 9/9','安装成功','$kn:status']){
+  for(const msg of ['首次安装','版本一致','已启用','技能文件 10/10','Codex 技能发现 10/10','安装成功','$kn:status']){
     assert.ok(result.includes(msg),msg);
   }
   const before=installed();

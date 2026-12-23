@@ -3,7 +3,7 @@ import path from 'node:path';
 import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { read, safePath, dirOf, write, hash, snapshot, changes } from './workspace.mjs';
-import { check } from './rules.mjs';
+import { check, workflowState } from './rules.mjs';
 import { nextCommands } from './guidance.mjs';
 import { hints, receipt } from './runtime.mjs';
 import {advisorInput} from './advisor.mjs';
@@ -70,7 +70,7 @@ export function locked(fn, waitMs = 0) {
   } finally { fs.unlinkSync(candidate); }
 }
 
-export function create(requirement, suggestion) {
+export function create(requirement, suggestion, exploring=false) {
   const {name,title} = taskLabel(requirement,suggestion);
   // 在同一事务中分配编号并独占创建目录，已归档或未写完的目录也保留。
   fs.mkdirSync(tasks(),{recursive:true,mode:0o700});
@@ -78,12 +78,16 @@ export function create(requirement, suggestion) {
   fs.mkdirSync(safePath('tasks',id),{mode:0o700});
   const t = {id,title,schema,owner:session,state:'idle',round:0,plan:0,code:0,revision:0,
     issues:[],reviews:[],history:[],artifacts:[],requirements:[],decisions:[],web:false};
+  if(!exploring)initBaseline(t);
+  return t;
+}
+
+export function initBaseline(t){
   const snap = snapshot(dirOf(t));
   write(safePath(dirOf(t),'baseline','index.json'),snap);
   t.baseline = snap.digest;
   t.head = snap.digest;
   t.headFile = 'baseline/index.json';
-  return t;
 }
 export function save(t,event,details={}) {
   const dir = dirOf(t);
@@ -103,6 +107,12 @@ export function save(t,event,details={}) {
 export function inspect(t) {
   const dir = dirOf(t);
   const current = snapshot();
+  if(!t.baseline && t.state==='exploring'){
+    const drift=!!t.op && current.digest!==t.op.base;
+    const external=drift?changes(read(safePath(dir,t.headFile)),current)
+      .map(item=>({...item,original:null})):[];
+    return {current,drift,planChanged:false,external,changes:[]};
+  }
   const baseline = read(safePath(dir,'baseline/index.json'));
   const head = read(safePath(dir,t.headFile));
   const plan = t.artifacts.findLast(a => a.action === 'plan');
@@ -138,7 +148,8 @@ export function result(t,extra={}) {
   const active = view(t,inspection);
   const next = nextCommands(t,{active,inspection,paused:!t && last?.paused,hasTasks:unfinished.length>0});
   return {
-    task:t?.id ?? null, title:t?.title, state:active?.state ?? 'idle', round:t?.round, plan:t?.plan, code:t?.code,
+    task:t?.id ?? null, title:t?.title, state:active?workflowState(active):'idle', round:t?.round, plan:t?.plan, code:t?.code,
+    ...(t?.exploration && {exploration:t.exploration,phase:t.state}),
     revision:t?.revision, autoPlan:active?.autoPlan, advisorInput:t?advisorInput(t):undefined, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
     issues:t?.issues.filter(i=>i.status !== 'closed'),
     verificationItems:t?.verificationItems,testMatrix:t?.artifacts.findLast(a=>a.action==='plan')?.matrix?.path,
@@ -147,7 +158,7 @@ export function result(t,extra={}) {
     ...(inspection && {changes:inspection.changes,planChanged:inspection.planChanged,
       ...(inspection.drift && {external:inspection.external, fingerprint:inspection.current.digest})}),
     ...(!t && {tasks:unfinished.map(x=>({id:x.id,title:x.title,revision:x.revision,
-      state:x.state,paused:!!x.paused,bound:!!x.owner,interrupted:!!x.op,updated:x.updated}))}),
+      state:workflowState(x),paused:!!x.paused,bound:!!x.owner,interrupted:!!x.op,updated:x.updated}))}),
     ...(process.env.KN_CONFIG_DIAGNOSTICS==='1' && {configReference:hints()}),
     next,...extra,runtime:extra.runtime??receipt()
   };
