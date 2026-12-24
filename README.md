@@ -13,24 +13,24 @@
 
 **首次安装和升级使用相同的命令。** 需要 Node.js 24.0.0 或更高版本、npm 和支持本地插件及 `app-server` 的 Codex CLI。安装一次供当前用户的多个项目使用。升级前先完成或暂停任务，保留项目的 `.kn`。首次安装前检查 `kn` 是否已被其他工具占用，有冲突请用单文件版。
 
-**从 KN 1.x 升级**　先用 `node --version` 确认当前终端满足要求。使用 nvm 等工具切换 Node.js 后，用 `codex --version` 和 `kn --version` 核对全局命令。在新环境中按需重新安装 Codex CLI，再按下方步骤安装 KN。保留原 `CODEX_HOME` 和项目 `.kn`，任务无需迁移。
+**切换 Node.js 版本后**　用 `node --version` 确认当前终端满足要求。使用 nvm 等工具时，全局命令所在目录可能变化。用 `codex --version` 和 `kn --version` 核对，按需重新安装 Codex CLI 和 KN。保留原 `CODEX_HOME` 和项目 `.kn`，任务无需迁移。
 
 **从源码构建**　在最新 `main` 源码根目录打开终端，逐行执行。任一步报错就停下，避免使用上一次的构建产物。
 
 ```sh
 node plugin/build.mjs
-npm install -g --offline --engine-strict ./dist/kn-workflow-kit.tgz
+npm install -g --offline ./dist/kn-workflow-kit.tgz
 kn setup
 ```
 
 **已有安装包**　核对提供者另行交付的版本和 SHA-256 后，在文件所在目录直接执行以下两行。
 
 ```sh
-npm install -g --offline --engine-strict ./kn-workflow-kit.tgz
+npm install -g --offline ./kn-workflow-kit.tgz
 kn setup
 ```
 
-`--engine-strict` 只对当次安装生效。如果出现 `EBADENGINE`，先升级 Node.js，再重新执行安装命令。安装成功后再运行 `kn setup`。
+**可选的版本检查**　Node.js 版本过低时，npm 默认可能只发出警告。想在安装前拦截，可在 `--offline` 后加 `--engine-strict`，只对当次安装生效。遇到 `EBADENGINE` 时先升级 Node.js 再重试。`kn setup` 也会检查运行环境。
 
 npm 更新管理工具，`kn setup` 使用工具自带的插件，自动选择首次安装、升级或同版验证。两个步骤都支持离线执行。已有旧版管理工具时也要先更新 npm 包。
 
@@ -151,7 +151,7 @@ $kn:done
 
 ## 管理插件
 
-日常更新请先完成或暂停任务，再按上方快速安装步骤使用新版文件。仅运行 `kn setup` 会检查本机随包版本，不会联网下载更新。旧的带版本号安装包也能直接升级，无需先卸载。
+日常更新请先完成或暂停任务，再按上方快速安装步骤使用新版文件。仅运行 `kn setup` 会检查本机随包版本，不会联网下载更新。更新前无需卸载。
 
 用 `kn --version` 查看管理工具版本。旧版命令可能仍提示手动安装或升级，请先用新版离线包更新 npm 管理工具。运行 `kn status` 可查看本机安装情况，以下是常见提示。
 
@@ -239,7 +239,7 @@ dist/
 
 运行 `cd dist`，按[快速安装](#快速安装推荐)或[管理插件](#管理插件)操作。跨设备分发只需交付一个文件，通过独立可信渠道传递版本和对应摘要。三种系统的校验命令见[用户手册第 3 章](.agents/kn/用户手册.md#3-安装与更新)第 3.4 节。
 
-**固定文件名**　重新构建会覆盖同名产物。需要留存不同版本时请分目录保存。文件名相同不代表内容相同，请核对版本和摘要。历史带版本号的文件会保留。npm 包标为 `private`，构建不会发布到公共注册表，CI 不上传安装包。
+**固定文件名**　重新构建会覆盖同名产物。需要留存不同版本时请分目录保存。文件名相同不代表内容相同，请核对版本和摘要。npm 包标为 `private`，构建不会发布到公共注册表，CI 不上传安装包。
 
 **版本由仓库维护**　[版本配置](.agents/kn/version.json)中的 `version` 同时用于 npm 包、单文件安装器和 Codex 插件。使用者无需改号。Codex 在提交分发变更前按[贡献指南](CONTRIBUTING.md)更新一次版本，修复和小改动递增补丁号，较大的兼容功能递增次版本号，不兼容变更递增主版本号。CI 比较实际产物并检查版本。仅修改未分发的内容无需升版。
 
@@ -255,7 +255,7 @@ dist/
 | Windows | 自动化测试 + 技能发现与离线插件验收 | 自动化测试 + 技能发现与离线插件验收 |
 | macOS | 自动化测试 + 技能发现与离线插件验收 | 自动化测试 + 技能发现与离线插件验收 |
 
-六组测试均使用 Codex CLI `0.177.4`。Ubuntu 和 Windows 还会使用 Node.js `24.0.0` 验证任务入口、领域读取和离线构建。独立的 Codex Compatibility 工作流每周一北京时间 09:17 在 Ubuntu 上用 Node.js 24 和 26 验证 npm 最新稳定版 Codex CLI，也支持手动运行。两者均无需 Codex 账号或 API 密钥。
+六组测试均使用 Codex CLI `0.177.4`。另有两项独立检查，分别验证中文协作规范与手册、核心规则单元测试与覆盖率。独立的 Codex Compatibility 工作流每周一北京时间 09:17 在 Ubuntu 上用 Node.js 24 和 26 验证 npm 最新稳定版 Codex CLI，也支持手动运行。两者均无需 Codex 账号或 API 密钥。
 
 在仓库根目录本地复测：
 

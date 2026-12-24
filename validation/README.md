@@ -6,7 +6,7 @@
 
 | 工作流 | 触发方式 | 验证范围 |
 | --- | --- | --- |
-| [CI](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/ci.yml) | main 推送、面向 main 的 PR、手动 | Ubuntu、Windows、macOS × Node.js 24 和 26。六组均用 Codex CLI 0.177.4 验证三种分发方式。Ubuntu 的插件生命周期测试使用隔离网络命名空间。Ubuntu 和 Windows 另用 Node.js 24.0.0 检查任务入口、领域读取、中文路径连续构建与模拟升级卸载 |
+| [CI](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/ci.yml) | main 推送、面向 main 的 PR、手动 | Ubuntu、Windows、macOS × Node.js 24 和 26。六组均用 Codex CLI 0.177.4 验证三种分发方式。Ubuntu 的插件生命周期测试使用隔离网络命名空间。另有两个 Ubuntu、Node.js 24 作业，分别验证中文协作规范与手册、核心规则单元测试与覆盖率 |
 | [Codex Compatibility](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/codex-compatibility.yml) | 每周一 01:17 UTC、手动 | Ubuntu、Node.js 24 和 26、运行时解析的 `@openai/codex@latest` |
 
 在 Actions 页面选择工作流后点击 **Run workflow** 即可手动复测。完整验证作业在摘要中记录平台、Node.js、npm、Codex CLI 实际版本及测试、技能发现、插件生命周期结果。若仅兼容性检查失败，先查看首次失败的 CLI 版本和 `skills/list` 返回结果。固定版由 CI 工作流显式指定，兼容性检查不会自动改动它。
@@ -69,11 +69,11 @@ CI 在 Ubuntu、Node.js 24 上单独执行覆盖率门禁，在 GitHub Actions �
 
 ### 构建与离线验收
 
-从源码根目录执行 `node plugin/build.mjs --version` 查询版本，执行 `node plugin/build.mjs` 打包。构建器只打包所列资源，版本由 `.agents/kn/version.json` 提供，独立于任务 schema。新增资源须同步检查构建清单。按[贡献指南](../CONTRIBUTING.md#分发版本)维护分发版本，测试对照配置检查实际产物，并用独立的历史版本和固定预期验证升级规则。
+从源码根目录执行 `node plugin/build.mjs --version` 查询版本，执行 `node plugin/build.mjs` 打包。构建器只打包所列资源，版本由 `.agents/kn/version.json` 提供，独立于任务 schema。新增资源须同步检查构建清单。按[贡献指南](../CONTRIBUTING.md#分发版本)维护分发版本，测试对照配置检查实际产物，并用独立预期验证升级规则。
 
-构建需要 Node.js 24.0.0 或更高版本 与 npm，输出 `dist/kn-workflow-kit.tgz` 和 `dist/kn-workflow-kit.mjs`，通过独立可信渠道交付版本和相应的 SHA-256。CI 不上传安装包。测试使用临时 npm 全局目录和独立缓存，禁用安装脚本。CI 在不同临时目录构建与历史任务格式兼容的测试包，另测同路径换包升级。
+构建需要 Node.js 24.0.0 或更高版本和 npm，输出 `dist/kn-workflow-kit.tgz` 和 `dist/kn-workflow-kit.mjs`，通过独立可信渠道交付版本和相应的 SHA-256。CI 不上传安装包。测试使用临时 npm 全局目录和独立缓存，禁用安装脚本。默认按 `npm install -g --offline` 安装。`validation/npm.test.mjs` 另用不兼容的测试包验证可选的 `--engine-strict` 会提前报 `EBADENGINE`，保留已安装的管理工具。
 
-若保留了可信的历史包，可依次向 `node validation/plugin-native.mjs` 传入 1.0.0 单文件安装器、1.0.1、1.0.2 和 1.4.1 npm 包的路径。空参数或省略的参数使用当前源码临时构建的对应版本，仅模拟历史版本号。验证真实的 1.4.1 升级时，第四个参数传入由 1.4.1 源码构建的离线包。每次迁移都用 `kn setup` 升级并检查实际技能发现，恢复暂停任务，确认卸载后仍保留任务数据。1.4.1 升级后还会读取项目自定义领域资料。
+直接运行 `node validation/plugin-native.mjs`，无需参数。脚本使用同一份源码构建当前版本和模拟的下一补丁版本，验证单文件版升级、从单文件版切换到 npm、重装管理工具和同路径换包升级。升级时检查技能发现和降级拦截，恢复已暂停的自动规划任务，核对任务 ID、自动规划 ID 和项目自定义领域资料，确认卸载后仍保留项目数据。
 
 Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.js 24、26 作业还在无外网的命名空间中运行。桌面端验收需另行确认同一用户下重启后能找到 KN 插件、能在新项目调用十个命令以及卸载后命令消失。
 
