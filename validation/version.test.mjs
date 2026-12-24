@@ -34,22 +34,21 @@ test('新增领域只加一份文档即可打包，非法内置文档中止构�
   assert.throws(()=>packageFiles(),/future-domain\.md/);
 });
 
-test('最低版本冒烟检查覆盖任务入口、领域查询与离线构建',async ctx=>{
+test('任务入口和领域查询可用，中文目录连续打包后只保留两份离线产物',async ctx=>{
   const cwd=source(ctx);
   const run=(...args)=>execFileSync(process.execPath,args,{cwd,encoding:'utf8',windowsHide:true,
-    env:{...process.env,KN_SESSION_ID:'minimum',CODEX_HOME:path.join(cwd,'home')}}).trim();
+    env:{...process.env,KN_SESSION_ID:'entry',CODEX_HOME:path.join(cwd,'home')}}).trim();
   const scripts='.agents/kn/scripts/';
   assert.equal(JSON.parse(run(scripts+'kn.mjs','status')).state,'idle');
   assert.ok(JSON.parse(run(scripts+'domains.mjs','list')).domains.some(row=>row.id==='api'));
   assert.equal(JSON.parse(run(scripts+'domains.mjs','read','api')).domains[0].title,'API');
   const version=run('plugin/build.mjs','--version');
-  run('plugin/build.mjs');
-  assert.equal(run('dist/kn-workflow-kit.mjs','--version'),version);
-  assert.ok(fs.statSync(path.join(cwd,'dist/kn-workflow-kit.tgz')).size>0);
   const {buildBundles}=await import(pathToFileURL(path.join(cwd,'plugin/build.mjs')).href);
   const output=path.join(cwd,'中文 构建');
   buildBundles(output);
-  buildBundles(output);
+  const {file,tarball}=buildBundles(output);
+  assert.equal(run(file,'--version'),version);
+  assert.ok(fs.statSync(tarball).size>0);
   assert.deepEqual(fs.readdirSync(output).sort(),['kn-workflow-kit.mjs','kn-workflow-kit.tgz']);
 });
 

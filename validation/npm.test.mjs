@@ -7,9 +7,10 @@ import path from 'node:path';
 import {buildBundles,packageFiles} from '../plugin/build.mjs';
 import {pack} from '../plugin/npm.mjs';
 import {root} from './skills.mjs';
-import {isolatedNpm} from './npm-fixture.mjs';
+import {isolatedNpm,nextPatch} from './npm-fixture.mjs';
 
 const {version}=JSON.parse(fs.readFileSync(path.join(root,'.agents/kn/version.json')));
+const nextVersion=nextPatch(version);
 
 function checkGuidance(text,name){
   for(const hint of ['未安装，请执行 kn setup','插件版本较旧，请执行 kn setup','版本一致，可执行 kn setup 完整验证']){
@@ -40,7 +41,8 @@ test('离线 npm 包和单文件同版，不依赖安装脚本、网络或项目
   assert.deepEqual(fs.readdirSync(packageDir).sort(),['LICENSE','README.md','bin','package.json']);
   assert.deepEqual(fs.readdirSync(path.join(packageDir,'bin')),['kn.mjs']);
   const guide=fs.readFileSync(path.join(packageDir,'README.md'),'utf8');
-  assert.match(guide,/npm install -g --offline --engine-strict \.\/kn-workflow-kit\.tgz\nkn setup/);
+  assert.match(guide,/^npm install -g --offline \.\/kn-workflow-kit\.tgz\nkn setup$/m);
+  assert.match(guide,/可选.*--engine-strict/);
   assert.match(guide,/kn upgrade/);
   checkGuidance(guide,'npm 包说明');
   assert.doesNotMatch(guide,/https?:|\]\(\.agents/);
@@ -57,12 +59,14 @@ test('离线 npm 包和单文件同版，不依赖安装脚本、网络或项目
   assert.ok(!fs.existsSync(bin));
 });
 
-test('npm 严格检查拒绝不满足引擎要求的升级，保留原管理工具',ctx=>{
-  const {dir,install,kn}=fixture(ctx);
-  install(buildBundles(dir,'1.4.1').tarball);
-  const future=pack(dir,'2.0.0','>=999','','MIT','测试');
-  assert.throws(()=>install(future),/EBADENGINE/);
-  assert.equal(kn('--version').trim(),'1.4.1');
+test('npm 可选严格检查在升级前拒绝不兼容包，常规安装沿用 npm 默认行为',ctx=>{
+  const {dir,install,kn,packageDir}=fixture(ctx);
+  install(buildBundles(dir).tarball);
+  const future=pack(dir,nextVersion,'>=999','','MIT','测试');
+  assert.throws(()=>install(future,{strict:true}),/EBADENGINE/);
+  assert.equal(kn('--version').trim(),version);
+  install(future);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(packageDir,'package.json'))).version,nextVersion);
 });
 
 test('全局已有同名外部命令时 npm 拒绝覆盖',ctx=>{
@@ -110,8 +114,9 @@ test('README 和两版手册优先使用 setup，保留手动管理与客户端�
         assert.ok(section.includes(command+' ./kn-workflow-kit.tgz'),name+' 缺少 '+command);
       }
     }
-    assert.match(intro,/^npm install -g --offline --engine-strict \.\/kn-workflow-kit\.tgz\nkn setup$/m,name);
-    assert.match(doc,/^node plugin\/build\.mjs\nnpm install -g --offline --engine-strict \.\/dist\/kn-workflow-kit\.tgz\nkn setup$/m,name);
+    assert.match(intro,/^npm install -g --offline \.\/kn-workflow-kit\.tgz\nkn setup$/m,name);
+    assert.match(doc,/^node plugin\/build\.mjs\nnpm install -g --offline \.\/dist\/kn-workflow-kit\.tgz\nkn setup$/m,name);
+    assert.match(intro,/可选.*--engine-strict/,name);
     assert.match(doc,/Node\.js 24\.0\.0/);
     assert.match(doc,/EBADENGINE/);
     assert.ok(doc.includes('node kn-workflow-kit.mjs setup'),name);
@@ -135,13 +140,13 @@ test('README 和两版手册优先使用 setup，保留手动管理与客户端�
 
 test('同一路径替换离线包后 npm 读取新版，构建失败保留原产物',ctx=>{
   const {dir,kn,install,uninstall}=fixture(ctx);
-  const old=buildBundles(dir,'1.0.1');
+  const old=buildBundles(dir);
   install(old.tarball);
-  assert.equal(kn('--version').trim(),'1.0.1');
-  const current=buildBundles(dir);
+  assert.equal(kn('--version').trim(),version);
+  const current=buildBundles(dir,nextVersion);
   assert.deepEqual(current,old);
   install(current.tarball);
-  assert.equal(kn('--version').trim(),version);
+  assert.equal(kn('--version').trim(),nextVersion);
   uninstall();
 
   const saved=Object.values(current).map(f=>fs.readFileSync(f));
