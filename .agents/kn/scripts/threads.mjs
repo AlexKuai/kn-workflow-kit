@@ -31,8 +31,7 @@ function match(db,parent,{agent,threadWindow:w}){
 }
 
 export function readThreads(home,parent,members){
-  const [major,minor]=process.versions.node.split('.').map(Number);
-  if(!uuid.test(parent) || (major===22 && minor<13) || (major===23 && minor<4))return [];
+  if(!uuid.test(parent))return [];
   try{
     if(!path.isAbsolute(home) || /^[/\\]{2}/.test(home))return [];
     const file=path.join(home,'state_5.sqlite');

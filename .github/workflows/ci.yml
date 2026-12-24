@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '24'
           package-manager-cache: false
       - name: 校验提交及 PR 的中文说明
         run: node validation/language.mjs
@@ -54,10 +54,29 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '24'
           package-manager-cache: false
       - name: 检查关键场景与覆盖率门槛
         run: node validation/coverage.mjs
+
+  minimum:
+    name: ${{ matrix.os }} / 最低版本 Node.js 24.0.0
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.0.0'
+          package-manager-cache: false
+      - name: 验证最低版本下的任务入口、领域读取和中文目录构建与升级
+        run: node --test --test-name-pattern="最低版本冒烟|经目录别名|领域文件在检查|中文目录连续升级" validation/version.test.mjs validation/plugin.test.mjs validation/unit.test.mjs
 
   test:
     name: ${{ matrix.os }} / Node.js ${{ matrix.node }}
@@ -67,7 +86,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        node: [22, 24]
+        node: [24, 26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,4 +94,4 @@ jobs:
       - uses: ./.github/actions/validate
         with:
           node-version: ${{ matrix.node }}
-          codex-version: ${{ matrix.node == 22 && '0.177.4' || '' }}
+          codex-version: '0.177.4'

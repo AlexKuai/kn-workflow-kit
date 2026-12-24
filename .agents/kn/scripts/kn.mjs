@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {requireNode} from './config.mjs';
 import {advisorStep,invalidateAdvisor,revisionQuestion,validateRevision} from './advisor.mjs';
 import {beginAuto,advanceAuto} from './auto-plan.mjs';
 import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from './explore.mjs';
@@ -331,7 +332,7 @@ function run() {
 }
 
 try {
-  check(Number(process.versions.node.split('.')[0])>=22,'需要 Node.js 22+');
+  requireNode();
   check(hasSession,'缺少线程标识，请为当前会话指定独立的 KN_SESSION_ID');
   if (named) check(args.length===4 && args[2]==='--' && hasText(input),
     '命名规划需要独立的名称及完整需求参数');

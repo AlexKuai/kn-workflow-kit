@@ -15,6 +15,26 @@ const marketplace=JSON.stringify({name,interface:{displayName:'KN 本地插件'}
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
 const exists=file=>fs.lstatSync(file,{throwIfNoEntry:false})!==undefined;
+
+// 仅清理调用方已核验的安装目录、备份或自建临时目录。早期 Windows Node 24
+// 对含非 ASCII 字符的路径执行 rmSync 可能无报错地跳过整个目录。
+export function removeDirectory(dir){
+  const stat=fs.lstatSync(dir,{throwIfNoEntry:false});
+  if(!stat)return;
+  if(!stat.isDirectory() || stat.isSymbolicLink())throw Error('拒绝清理非普通目录 '+dir);
+  if(process.platform==='win32' && /[^\x00-\x7f]/.test(dir)){
+    for(const item of fs.readdirSync(dir,{withFileTypes:true})){
+      const file=path.join(dir,item.name);
+      if(item.isDirectory() && !item.isSymbolicLink())removeDirectory(file);
+      else fs.unlinkSync(file);
+    }
+    fs.rmdirSync(dir);
+  }else{
+    fs.rmSync(dir,{recursive:true,maxRetries:4});
+  }
+  if(exists(dir))throw Error('目录未完全清理，请检查 '+dir);
+}
+
 // Windows 临时目录可能使用 8.3 别名或扩展路径。核对目录本身，避免比较路径拼写。
 function same(a,b,kind='isDirectory'){
   const left=fs.statSync(a,{bigint:true});
@@ -140,7 +160,7 @@ async function setupReport(cli,before,info,files,command,warning=''){
     throw Error([...report,'插件'+state+'，Codex 技能发现未通过。'+error.message,
       '保留已安装的插件。请检查 Codex CLI 版本、技能启用状态和来源，再运行 '+command+' setup'].join('\n'));
   }finally{
-    if(cwd)fs.rmSync(cwd,{recursive:true,force:true,maxRetries:4});
+    if(cwd)removeDirectory(cwd);
   }
   return [...report,'Codex 技能发现 '+count+'/'+count,'最终结果  '+result,
     '请在项目根目录开启新的 Codex 会话，发送 $kn:status。桌面端请先重启。'].join('\n');
@@ -244,7 +264,7 @@ export function manage(home,cli,action,files,command='kn'){
       if(list(cli))cli('remove',id);
       cli('marketplace','remove',name);
     }
-    fs.rmSync(root,{recursive:true});
+    removeDirectory(root);
     return 'KN 已卸载，各项目 .kn 保留';
   }
   const automatic=action==='setup';
@@ -299,12 +319,12 @@ export function manage(home,cli,action,files,command='kn'){
     }
     throw Error(error.message+(moved?'。已恢复 '+info.version:''));
   }finally{
-    fs.rmSync(stage,{recursive:true,force:true,maxRetries:3});
+    removeDirectory(stage);
   }
   // 新版本已经校验并提交，清理旧备份失败时不得恢复一份残缺的备份。
   let warning='';
   if(moved){
-    try{fs.rmSync(previous,{recursive:true,maxRetries:3});}
+    try{removeDirectory(previous);}
     catch{warning='升级已完成，旧备份未清理，请检查 '+previous;}
   }
   // 原生发现只验证已提交的安装。超时或发现失败时保留插件供重试。
@@ -313,7 +333,7 @@ export function manage(home,cli,action,files,command='kn'){
   return status+'\n请在项目根目录开启新的 Codex 会话，发送 $kn:status';
 }
 
-async function main(payload,checksum,version,isCli){
+async function main(payload,checksum,version,isCli,minimum){
   const [action,...extra]=process.argv.slice(2);
   const filename=path.basename(process.argv[1]);
   const command=isCli?'kn':'node '+(/\s/.test(filename)?'"'+filename+'"':filename);
@@ -333,7 +353,9 @@ async function main(payload,checksum,version,isCli){
     ].join('\n'));
     if(action==='--version')return console.log(version);
     ensure(['setup','install','upgrade','status','uninstall'].includes(action),usage);
-    ensure(Number(process.versions.node.split('.')[0])>=22,'需要 Node.js 22+');
+    const current=process.versions.node;
+    ensure(Number(current.split('.')[0])>=minimum,
+      `当前 Node.js 版本为 ${current}。KN Workflow Kit ${version} 需要 Node.js ${minimum}.0.0 或更高版本。请升级 Node.js 后重试。`);
     ensure(sha(payload)===checksum,'安装包完整性校验失败');
     const files=JSON.parse(gunzipSync(Buffer.from(payload,'base64')));
     if(action==='setup'){

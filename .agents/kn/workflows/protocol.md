@@ -4,7 +4,7 @@
 
 ## 入口
 
-1. 在技能所属项目根目录运行 `node .agents/kn/scripts/kn.mjs status`。以下用 CLI 指代这段 node 命令（不含 status）。若无 Node.js 22+，停止并说明依赖。使用当前 CODEX_THREAD_ID 或 CODEX_SESSION_ID。均缺失时生成随机 UUID 作为 KN_SESSION_ID，仅本会话每次调用都传同一值，丢失后显式恢复，不按目录猜测归属。
+1. 在技能所属项目根目录运行 `node .agents/kn/scripts/kn.mjs status`。以下用 CLI 指代这段 node 命令（不含 status）。若缺少 Node.js 或版本低于 24.0.0，停止并说明依赖及升级方法。使用当前 CODEX_THREAD_ID 或 CODEX_SESSION_ID。均缺失时生成随机 UUID 作为 KN_SESSION_ID，仅本会话每次调用都传同一值，丢失后显式恢复，不按目录猜测归属。
 2. 校验用户原始命令是否在 next 中，参数是否满足 argument（尖括号必填，方括号选填）。拒绝非法动作并列出合法项，不写项目。管理命令按 recovery.md 执行。未绑定时按下方「首次命名」创建任务。已绑定时调用 `CLI explore`、`CLI plan "需求"`、`CLI auto-plan`、`CLI code`、`CLI review-plan` 或 `CLI review-code`，把实际补充作为一个原样参数。用安全的参数传递或正确转义，不要把不可信内容拼成 shell 指令。入口报错或返回 error 均停止，勿手动编辑 task.json。
 3. 脚本返回 task、round、plan、code、operation。任务根为 `.kn/tasks/<task>/`，下文路径均相对此目录。新任务第一次的需求在 operation.input。开始后 next 代表中断时可用操作，无须为正常执行调用 resume。只在当前动作范围内工作。
 4. 若出现 external，列出变化路径和影响，询问用户归属。不得撤销外部修改。确认可纳入本次评审范围后，仅为本次命令设置 KN_ACCEPT_CHANGES 为最新 fingerprint 并重试。不同来源的修改在评审中区分清楚，不归功于本任务。不能确认时停下。planChanged 时用明确的新依据重新规划。

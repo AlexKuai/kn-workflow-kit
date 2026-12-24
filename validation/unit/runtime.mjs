@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {DatabaseSync as Database} from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -88,11 +89,6 @@ test('原生 ID 和路径均限制父线程、登记时间窗、唯一性及字�
   const home=fs.mkdtempSync(path.join(root,'index-'));
   ctx.after(()=>fs.rmSync(home,{recursive:true,force:true}));
   const parent=randomUUID();
-  const Database=process.getBuiltinModule?.('node:sqlite')?.DatabaseSync;
-  if(!Database){
-    assert.deepEqual(readThreads(home,parent,[]),[]);
-    return;
-  }
   const db=new Database(path.join(home,'state_5.sqlite'));
   const w=threadWindow({started:new Date(Date.now()-1000).toISOString()},parent);
   w.end=w.start+100;
@@ -154,8 +150,6 @@ test('索引目录优先使用用户配置，诊断只摘录白名单，不接�
   fs.writeFileSync(user,'model_reasoning_effort = "high"\nsecret = "hidden"\n[agents.default]\nmodel = "child"\n');
   assert.deepEqual(hints().user,{effort:'high',subagentModel:'child'});
   assert.deepEqual(hints().project,{model:'local'});
-  const Database=process.getBuiltinModule?.('node:sqlite')?.DatabaseSync;
-  if(!Database)return;
   const db=new Database(path.join(database,'state_5.sqlite'));
   try{
     db.exec('CREATE TABLE threads(id TEXT PRIMARY KEY,model TEXT,reasoning_effort TEXT)');

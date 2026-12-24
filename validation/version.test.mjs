@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {root} from './skills.mjs';
+import {isolatedNpm} from './npm-fixture.mjs';
 
 function source(ctx){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kn-zip-'));
@@ -31,6 +32,77 @@ test('新增领域只加一份文档即可打包，非法内置文档中止构�
   assert.doesNotMatch(JSON.stringify(files),/本地私有资料/);
   fs.writeFileSync(filename,'# 没有实际检查内容');
   assert.throws(()=>packageFiles(),/future-domain\.md/);
+});
+
+test('最低版本冒烟检查覆盖任务入口、领域查询与离线构建',async ctx=>{
+  const cwd=source(ctx);
+  const run=(...args)=>execFileSync(process.execPath,args,{cwd,encoding:'utf8',windowsHide:true,
+    env:{...process.env,KN_SESSION_ID:'minimum',CODEX_HOME:path.join(cwd,'home')}}).trim();
+  const scripts='.agents/kn/scripts/';
+  assert.equal(JSON.parse(run(scripts+'kn.mjs','status')).state,'idle');
+  assert.ok(JSON.parse(run(scripts+'domains.mjs','list')).domains.some(row=>row.id==='api'));
+  assert.equal(JSON.parse(run(scripts+'domains.mjs','read','api')).domains[0].title,'API');
+  const version=run('plugin/build.mjs','--version');
+  run('plugin/build.mjs');
+  assert.equal(run('dist/kn-workflow-kit.mjs','--version'),version);
+  assert.ok(fs.statSync(path.join(cwd,'dist/kn-workflow-kit.tgz')).size>0);
+  const {buildBundles}=await import(pathToFileURL(path.join(cwd,'plugin/build.mjs')).href);
+  const output=path.join(cwd,'中文 构建');
+  buildBundles(output);
+  buildBundles(output);
+  assert.deepEqual(fs.readdirSync(output).sort(),['kn-workflow-kit.mjs','kn-workflow-kit.tgz']);
+});
+
+test('低版本 Node 在写入前拦截构建、任务、领域查询及两种安装器，保留诊断命令',async ctx=>{
+  const cwd=source(ctx);
+  const home=path.join(cwd,'home');
+  const {buildBundles,packageFiles}=await import(pathToFileURL(path.join(cwd,'plugin/build.mjs')).href);
+  const {file,tarball}=buildBundles(path.join(cwd,'out'));
+  const {install,packageDir}=isolatedNpm(cwd,process.env);
+  install(tarball);
+  const plugin=path.join(cwd,'plugin-copy');
+  for(const [name,content] of Object.entries(packageFiles())){
+    const dest=path.join(plugin,name);
+    fs.mkdirSync(path.dirname(dest),{recursive:true});
+    fs.writeFileSync(dest,content);
+  }
+  for(const version of ['22.22.0','23.11.1']){
+    // 只替换隔离子进程所见的版本，CI 无需安装已不支持的运行时。
+    const preload='data:text/javascript,'+encodeURIComponent("Object.defineProperty(process.versions,'node',{value:'"+version+"'})");
+    const run=(...args)=>spawnSync(process.execPath,['--import',preload,...args],{cwd,encoding:'utf8',windowsHide:true,
+      env:{...process.env,KN_SESSION_ID:'old',CODEX_HOME:home,KN_CODEX_BIN:path.join(cwd,'no-codex')}});
+    const reject=(...args)=>{
+      const child=run(...args);
+      assert.equal(child.status,1,args.join(' '));
+      const message=child.stderr+child.stdout;
+      assert.ok(message.includes(version),message);
+      assert.match(message,/需要 Node\.js 24\.0\.0.*升级/);
+      return child;
+    };
+    reject('plugin/build.mjs');
+    assert.equal(run('plugin/build.mjs','--version').status,0);
+    for(const base of ['.agents',plugin]){
+      const scripts=path.join(base,'kn/scripts');
+      assert.match(JSON.parse(reject(path.join(scripts,'kn.mjs'),'plan','新需求').stdout).error,/Node\.js/);
+      reject(path.join(scripts,'domains.mjs'),'list');
+    }
+    for(const entry of [file,path.join(packageDir,'bin/kn.mjs')]){
+      for(const action of ['--help','--version'])assert.equal(run(entry,action).status,0);
+      reject(entry,'setup');
+    }
+    for(const name of ['dist','.kn','home'])assert.ok(!fs.existsSync(path.join(cwd,name)),name);
+  }
+});
+
+test('提高临时副本的版本要求会同步改变构建门禁',ctx=>{
+  const cwd=source(ctx);
+  const config=path.join(cwd,'.agents/kn/version.json');
+  const data=JSON.parse(fs.readFileSync(config));
+  fs.writeFileSync(config,JSON.stringify({...data,node:'>=999'}));
+  const result=spawnSync(process.execPath,['plugin/build.mjs'],{cwd,encoding:'utf8',windowsHide:true});
+  assert.equal(result.status,1);
+  assert.match(result.stderr,/999\.0\.0/);
+  assert.ok(!fs.existsSync(path.join(cwd,'dist')));
 });
 
 test('解压源码后无需 Git 或依赖，查询版本不构建，重复离线构建输出正确摘要',ctx=>{

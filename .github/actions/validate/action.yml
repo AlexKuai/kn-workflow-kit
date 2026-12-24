@@ -36,6 +36,7 @@ runs:
         KN_CODEX_DIR: ${{ runner.temp }}/kn-codex
       run: node validation/discovery.mjs
     - name: 验证 npm 与单文件离线安装、迁移、发现和卸载
+      id: lifecycle
       if: inputs.codex-version != ''
       shell: bash
       env:
@@ -52,11 +53,13 @@ runs:
       env:
         TESTS: ${{ steps.tests.outcome }}
         DISCOVERY: ${{ steps.discovery.outcome }}
+        LIFECYCLE: ${{ steps.lifecycle.outcome }}
         CODEX_VERSION: ${{ steps.discovery.outputs.version || inputs.codex-version || 'N/A' }}
       run: |
         {
-          echo "### $RUNNER_OS ($RUNNER_ARCH) · Node.js $(node --version)"
-          echo "- Tests: $TESTS"
+          echo "### $RUNNER_OS ($RUNNER_ARCH) · Node.js $(node --version) · npm $(npm --version)"
+          echo "- 自动化测试：$TESTS"
           echo "- Codex CLI: $CODEX_VERSION"
-          echo "- Native discovery: $DISCOVERY"
+          echo "- 技能发现：$DISCOVERY"
+          echo "- 离线插件安装、升级与卸载：$LIFECYCLE"
         } >> "$GITHUB_STEP_SUMMARY"

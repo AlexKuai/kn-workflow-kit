@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {isMain,requireNode} from './config.mjs';
 
 const bundled=fileURLToPath(new URL('../domains',import.meta.url));
 export const validId=id=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) &&
@@ -35,14 +36,27 @@ function directory(dir){
   return true;
 }
 
-function readDocument(file){
-  const stat=fs.lstatSync(file);
-  if(!stat.isFile() || stat.nlink!==1)throw Error('只允许无链接的普通文件');
-  const fd=fs.openSync(file,fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+const readFlags=fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
+function sameFile(file,stat,opened){
+  if(!opened.isFile() || opened.nlink!==1n || stat.ino!==opened.ino)return false;
+  if(stat.dev===opened.dev)return true;
+  // Windows 早期 Node 24 的 lstat 可能返回设备号 0。重新打开路径，用两个句柄核对卷和文件编号。
+  if(process.platform!=='win32' || stat.dev!==0n)return false;
+  const check=fs.openSync(file,readFlags);
   try{
-    const opened=fs.fstatSync(fd);
-    if(!opened.isFile() || stat.dev!==opened.dev || stat.ino!==opened.ino)throw Error('文件已变化');
-    if(opened.size>65536)throw Error('单份领域文档不能超过 64 KiB');
+    const current=fs.fstatSync(check,{bigint:true});
+    return current.dev===opened.dev && current.ino===opened.ino && fs.lstatSync(file).isFile();
+  }finally{fs.closeSync(check);}
+}
+
+function readDocument(file){
+  const stat=fs.lstatSync(file,{bigint:true});
+  if(!stat.isFile() || stat.nlink!==1n)throw Error('只允许无链接的普通文件');
+  const fd=fs.openSync(file,readFlags);
+  try{
+    const opened=fs.fstatSync(fd,{bigint:true});
+    if(!sameFile(file,stat,opened))throw Error('文件已变化');
+    if(opened.size>65536n)throw Error('单份领域文档不能超过 64 KiB');
     const bytes=fs.readFileSync(fd);
     if(bytes.includes(0))throw Error('不能读取二进制文件');
     return new TextDecoder('utf-8',{fatal:true}).decode(bytes).replace(/\r\n?/g,'\n');
@@ -95,10 +109,9 @@ export function catalog({project,builtin=bundled,ids=[]}){
   return {domains,warnings};
 }
 
-// 早期 Node 22 没有 import.meta.main。入口路径可能经过 macOS 的 /var 等目录别名。
-const entry=process.argv[1];
-if(import.meta.main ?? (entry && fs.existsSync(entry) && fs.realpathSync(entry)===fileURLToPath(import.meta.url))){
+if(isMain(import.meta)){
   try{
+    requireNode();
     const {projectRoot}=await import('./layout.mjs');
     const [action,...ids]=process.argv.slice(2);
     if(action!==(ids.length?'read':'list'))throw Error('请使用 list 或 read <领域标识> …');

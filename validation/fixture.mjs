@@ -14,9 +14,9 @@ function report(findings=[],other={}) {
 }
 function sandbox(ctx,plugin){
   const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'kn 工作 目录-'));
-  ctx.after(()=>fs.rmSync(cwd,{recursive:true,force:true,maxRetries:4}));
+  ctx.after(()=>fs.promises.rm(cwd,{recursive:true,force:true,maxRetries:4}));
   const at=(...p)=>path.join(cwd,...p);
-  // Node 22.22.0 cpSync can silently skip Windows destinations containing CJK.
+  // Windows 上逐个复制文件，并用异步 rm 清理，避免早期 Node 跳过中文路径。
   const install=()=>{
     for(const name of fs.readdirSync(source,{recursive:true})) {
       const from=path.join(source,name), to=at('.agents',name);

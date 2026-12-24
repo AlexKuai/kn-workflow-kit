@@ -3,7 +3,7 @@
 [![CI](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/ci.yml)
 [![Codex Compatibility](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/codex-compatibility.yml/badge.svg?branch=main)](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/codex-compatibility.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933.svg)](https://nodejs.org/)
+[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933.svg)](https://nodejs.org/)
 
 在 Codex 中探索需求、规划、独立评审、实现、复审。一次发一条命令，跟着回执中带 ⭐ 的选项走，也可以选同一列表里的其他命令。
 
@@ -11,22 +11,26 @@
 
 ## 快速安装（推荐）
 
-**首次安装和升级使用相同的命令。** 需要 Node.js 22+、npm 和支持本地插件及 `app-server` 的 Codex CLI。安装一次供当前用户的多个项目使用。升级前先完成或暂停任务，保留项目的 `.kn`。首次安装前检查 `kn` 是否已被其他工具占用，有冲突请用单文件版。
+**首次安装和升级使用相同的命令。** 需要 Node.js 24.0.0 或更高版本、npm 和支持本地插件及 `app-server` 的 Codex CLI。安装一次供当前用户的多个项目使用。升级前先完成或暂停任务，保留项目的 `.kn`。首次安装前检查 `kn` 是否已被其他工具占用，有冲突请用单文件版。
+
+**从 KN 1.x 升级**　先用 `node --version` 确认当前终端满足要求。使用 nvm 等工具切换 Node.js 后，用 `codex --version` 和 `kn --version` 核对全局命令。在新环境中按需重新安装 Codex CLI，再按下方步骤安装 KN。保留原 `CODEX_HOME` 和项目 `.kn`，任务无需迁移。
 
 **从源码构建**　在最新 `main` 源码根目录打开终端，逐行执行。任一步报错就停下，避免使用上一次的构建产物。
 
 ```sh
 node plugin/build.mjs
-npm install -g --offline ./dist/kn-workflow-kit.tgz
+npm install -g --offline --engine-strict ./dist/kn-workflow-kit.tgz
 kn setup
 ```
 
 **已有安装包**　核对提供者另行交付的版本和 SHA-256 后，在文件所在目录直接执行以下两行。
 
 ```sh
-npm install -g --offline ./kn-workflow-kit.tgz
+npm install -g --offline --engine-strict ./kn-workflow-kit.tgz
 kn setup
 ```
+
+`--engine-strict` 只对当次安装生效。如果出现 `EBADENGINE`，先升级 Node.js，再重新执行安装命令。安装成功后再运行 `kn setup`。
 
 npm 更新管理工具，`kn setup` 使用工具自带的插件，自动选择首次安装、升级或同版验证。两个步骤都支持离线执行。已有旧版管理工具时也要先更新 npm 包。
 
@@ -191,7 +195,7 @@ npm uninstall -g --offline kn-workflow-kit
 
 仅在当前项目使用时可合并复制 `.agents`。此方式使用 `$kn-plan`、`$kn-auto-plan` 等命令，将上表中的 `$kn:` 换成 `$kn-`。命令对照和迁移步骤见[安装与更新](.agents/kn/用户手册.md#3-安装与更新)。
 
-需要 Node.js 22 或更高版本。把本目录里的 **.agents** 合并复制到目标工作目录，保留目标中其他技能。无需 Git、npm install、额外插件或常驻进程。更新时也用合并复制，建议先完成当前命令或暂停任务。macOS 的 Finder 可用 Command + Shift + . 显示隐藏目录。Windows 建议使用资源管理器或下列 PowerShell 命令。
+需要 Node.js 24.0.0 或更高版本。把本目录里的 **.agents** 合并复制到目标工作目录，保留目标中其他技能。无需 Git、npm install、额外插件或常驻进程。更新时也用合并复制，建议先完成当前命令或暂停任务。macOS 的 Finder 可用 Command + Shift + . 显示隐藏目录。Windows 建议使用资源管理器或下列 PowerShell 命令。
 
 在工具包所在目录运行，先替换目标目录。
 
@@ -218,7 +222,7 @@ cp -R .agents/. /path/to/project/.agents/
 
 ## 构建与打包
 
-在仓库中选择 `main` 分支，使用 **Code → Download ZIP** 下载并解压完整源码，保留隐藏目录 `.agents/`。在含有 `plugin/build.mjs` 的源码根目录打开终端。Windows PowerShell、macOS 和 Ubuntu 都需要 Node.js 22+ 和 npm。构建可离线完成，无需 Git 或预装项目依赖。
+在仓库中选择 `main` 分支，使用 **Code → Download ZIP** 下载并解压完整源码，保留隐藏目录 `.agents/`。在含有 `plugin/build.mjs` 的源码根目录打开终端。Windows PowerShell、macOS 和 Ubuntu 都需要 Node.js 24+ 和 npm。构建可离线完成，无需 Git 或预装项目依赖。
 
 ```sh
 node plugin/build.mjs --version
@@ -245,13 +249,13 @@ dist/
 
 推送到 `main`、向 `main` 提交 PR 或手动运行 CI 时，GitHub Actions 会并行执行以下检查。
 
-| 运行环境 | Node.js 22 | Node.js 24 |
+| 运行环境 | Node.js 24 | Node.js 26 |
 | --- | --- | --- |
-| Ubuntu | 自动化测试 + 技能发现与离线插件验收 | 自动化测试 |
-| Windows | 自动化测试 + 技能发现与离线插件验收 | 自动化测试 |
-| macOS | 自动化测试 + 技能发现与离线插件验收 | 自动化测试 |
+| Ubuntu | 自动化测试 + 技能发现与离线插件验收 | 自动化测试 + 技能发现与离线插件验收 |
+| Windows | 自动化测试 + 技能发现与离线插件验收 | 自动化测试 + 技能发现与离线插件验收 |
+| macOS | 自动化测试 + 技能发现与离线插件验收 | 自动化测试 + 技能发现与离线插件验收 |
 
-日常 CI 使用 Codex CLI `0.177.4`。独立的 Codex Compatibility 工作流每周一北京时间 09:17 在 Ubuntu 上使用 npm 最新稳定版执行相同测试和技能发现，也支持手动运行。两者均不需要 Codex 账号或 API 密钥。
+六组测试均使用 Codex CLI `0.177.4`。Ubuntu 和 Windows 还会使用 Node.js `24.0.0` 验证任务入口、领域读取和离线构建。独立的 Codex Compatibility 工作流每周一北京时间 09:17 在 Ubuntu 上用 Node.js 24 和 26 验证 npm 最新稳定版 Codex CLI，也支持手动运行。两者均无需 Codex 账号或 API 密钥。
 
 在仓库根目录本地复测：
 

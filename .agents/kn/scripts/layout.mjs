@@ -1,8 +1,8 @@
-import fs from 'node:fs';
+import {config} from './config.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const plugin = JSON.parse(fs.readFileSync(new URL('../version.json',import.meta.url))).plugin === true;
+const plugin = config.plugin === true;
 const resources = fileURLToPath(new URL('../../',import.meta.url));
 export const commandPrefix = plugin ? '$kn:' : '$kn-';
 export const projectRoot = plugin ? process.cwd() : path.dirname(resources);
