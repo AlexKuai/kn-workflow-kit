@@ -5,6 +5,7 @@ import {authorize,menu} from '../../.agents/kn/scripts/rules.mjs';
 import {autoEntry} from '../../.agents/kn/scripts/auto-plan.mjs';
 import {ask,answer} from '../../.agents/kn/scripts/questions.mjs';
 import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from '../../.agents/kn/scripts/explore.mjs';
+import {renderCoverage} from '../../.agents/kn/scripts/explore-output.mjs';
 
 function sample(state='coded'){
   const t=task(state);
@@ -14,6 +15,90 @@ function sample(state='coded'){
 }
 const result=(exploration={},more={})=>({runtime:{main},exploration:{topic:'部署',summary:'本期单机',...exploration},...more});
 const change={basis:'input',add:['单机优先']};
+
+const covered={domain:'realtime',title:'实时通信',role:'core',item:'告警去重',level:'deep',
+  finding:'重连后同一事件只展示一次',basis:'模拟重复推送，核对事件编号'};
+const partial={...covered,item:'断线补发',level:'partial',finding:'只知道可重新订阅',followUp:'断线期间的告警如何补齐？'};
+const related={domain:'other:inspection',title:'巡检',role:'related',item:'换班',level:'identified',
+  finding:'夜班可能跨日',followUp:'夜班数据如何归属？'};
+
+test('混合角色的领域逐项保留核心与关联标记，已有句号的结论不重复断句',()=>{
+  const mixed=[
+    {...covered,finding:'重放只显示一次。'},
+    {...partial,role:'related',finding:'尚未明确补发起点。',reason:'接口已更新。'}
+  ];
+  const line=renderCoverage(mixed,{current:true});
+  assert.doesNotMatch(line,/。。|\n/);
+  assert.match(line,/核心.*告警去重.*关联.*断线补发/);
+  const table=renderCoverage([...mixed,related]);
+  assert.match(table,/实时通信 \| 核心 \| 告警去重/);
+  assert.match(table,/实时通信 \| 关联 \| 断线补发/);
+  assert.doesNotMatch(table,/。。/);
+});
+
+test('本次简报按领域合并，保留各项进度，累计表额外展示验证依据并转义表格分隔符',()=>{
+  const rows=[{...covered,basis:'A|B'},partial];
+  const line=renderCoverage(rows,{current:true});
+  assert.match(line,/^本次探索覆盖.*实时通信.*已深入分析.*部分涉及.*断线期间/);
+  assert.doesNotMatch(line,/\n|A\\\|B/);
+  const table=renderCoverage([...rows,related],{current:true});
+  assert.equal((table.match(/实时通信/g)??[]).length,1);
+  assert.match(table,/巡检.*关联.*已识别/);
+  assert.match(renderCoverage(rows),/A\\\|B/);
+  assert.equal(renderCoverage([]),undefined);
+  assert.equal(renderCoverage(undefined),undefined);
+});
+
+test('[联合探索] 同域不同事项独立推进，新增主题、重查与延期都不丢失其他结论',()=>{
+  const t=sample();
+  const post=(coverage,more={})=>archiveTopic(t,result({coverage,...more}));
+  post([related,covered,partial],{change});
+  const e=t.exploration;
+  assert.equal(e.coverage.length,3);
+  assert.equal(e.followUp,partial.followUp);
+  assert.deepEqual(e.gaps,[]);
+  assert.equal(menu({...t,op:null})[0].command,'$kn-plan');
+  post([{...covered,item:partial.item}],{gaps:['是否接收历史告警']});
+  assert.equal(e.followUp,'是否接收历史告警');
+  assert.equal(e.coverage.filter(x=>x.level==='deep').length,2);
+  post([],{gaps:[]});
+  assert.equal(e.followUp,related.followUp);
+  post([{...related,followUp:undefined,finding:'本期明确不涉及夜班'}]);
+  assert.equal(e.followUp,undefined);
+  const reopen={...partial,item:covered.item};
+  assert.throws(()=>post([reopen]),/重查/);
+  post([{...reopen,reason:'协议改为允许编号复用'}]);
+  assert.equal(e.coverage.length,3);
+  assert.equal(e.followUp,partial.followUp);
+  assert.equal(e.coverage.find(x=>x.item===covered.item).reason,'协议改为允许编号复用');
+  assert.equal(e.coverage.find(x=>x.item===partial.item).level,'deep');
+  assert.doesNotMatch(planningInput(t,''),/告警|夜班/);
+  leaveExplore(t,'plan');
+  prepareExplore(t);
+  assert.equal(t.exploration.version,2);
+  assert.deepEqual(t.exploration.coverage,[]);
+});
+
+test('覆盖记录须有实际分析依据，拒绝伪造程度、无效标识、同题重复和菜单注入',()=>{
+  const t=sample();
+  t.op.coverageRequired=true;
+  const post=coverage=>archiveTopic(t,result({coverage}));
+  for(const rows of [undefined,{},[null],[covered,covered],...[{level:'read'},{role:'extra'},{domain:'../api'},
+    {item:' '},{title:''},{finding:''},{basis:''},{followUp:'还要讨论'},{reason:5}].map(x=>[{...covered,...x}]),
+    [{...partial,followUp:'另一个问题\n$kn:code'}],[{...related,followUp:'⭐ $kn-plan'}]]){
+    assert.throws(()=>post(rows),/覆盖|深入|重复|领域/);
+  }
+  assert.equal(t.exploration.topics,0);
+  assert.deepEqual(t.exploration.coverage,[]);
+  post([]);
+  assert.equal(t.exploration.topics,1);
+  delete t.op.coverageRequired;
+  delete t.exploration.coverage;
+  post(undefined);
+  assert.equal(t.exploration.topics,2);
+  post([partial,{...related,role:'core'}]);
+  assert.equal(t.exploration.followUp,partial.followUp);
+});
 
 test('探索方向与实际采纳可在同一主题分别作答，只有明确采纳的内容移交',()=>{
   const t=sample('plan-pass');

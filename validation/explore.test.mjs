@@ -5,11 +5,85 @@ import path from 'node:path';
 import {sandbox,main,report,issue} from './fixture.mjs';
 
 const explore=(s,extra={},bad=false)=>s.finish(undefined,{exploration:{
-  topic:'同步方式',summary:'先了解离线同步，再确定支持范围。',...extra}},bad);
+  topic:'同步方式',summary:'先了解离线同步，再确定支持范围。',coverage:[],...extra}},bad);
 const add=text=>({change:{basis:'input',add:[text]}});
 const commands=r=>r.next.map(x=>x.command);
 const state=s=>JSON.parse(fs.readFileSync(path.join(s.dir(),'task.json')));
 const versions=r=>[r.round,r.plan,r.code,r.exploration.version];
+
+test('多领域回执区分本次和累计，暂停与失败重试不提前改写，规划仅接收明确变更',ctx=>{
+  const s=sandbox(ctx);
+  const first=s.ok('explore','确认楼层只读');
+  assert.equal(first.operation.coverageRequired,true);
+  const scene={domain:'3d-graphics',title:'三维场景',role:'core',level:'deep',item:'拾取',
+    finding:'隐藏楼层不应响应点击',basis:'按区域 A|B 验证命中 ID'};
+  const alert={domain:'realtime',title:'实时通信',role:'related',level:'identified',item:'断线补发',
+    finding:'可能错过告警',followUp:'如何补齐遗漏告警？'};
+  const out=explore(s,{...add('楼层只读'),coverage:[scene,alert]});
+  assert.match(out.coverageMarkdown,/三维场景.*核心.*已深入分析/);
+  assert.match(out.coverageMarkdown,/实时通信.*关联.*已识别/);
+  assert.equal(out.next[0].command,'$kn-plan');
+  assert.match(out.next.find(x=>x.command==='$kn-explore').description,/如何补齐遗漏告警/);
+  const summary=path.join(s.dir(),out.exploration.summary);
+  const previous=fs.readFileSync(summary,'utf8');
+  assert.match(previous,/A\\\|B/);
+  const oldTopic=path.join(s.dir(),out.exploration.latest+'.json');
+  const opened=s.ok('explore');
+  const question=s.ok('ask',opened.operation.id,'text','选择方向','补发','其他').pendingQuestion;
+  s.ok('pause');
+  s.bind('two');
+  const resumed=s.ok('resume',first.task);
+  assert.equal(resumed.operation.coverageRequired,true);
+  assert.deepEqual(resumed.exploration.coverage,out.exploration.coverage);
+  s.ok('answer',resumed.operation.id,question.id,'1');
+  explore(s,{coverage:undefined},true);
+  assert.equal(fs.readFileSync(summary,'utf8'),previous);
+  const update={...alert,level:'deep',finding:'从最后确认位置补齐',basis:'重连时重放样例',followUp:undefined};
+  const done=explore(s,{coverage:[update]});
+  assert.equal(done.exploration.topics,2);
+  assert.doesNotMatch(done.coverageMarkdown,/三维场景|\|/);
+  assert.match(done.coverageMarkdown,/实时通信.*已深入分析/);
+  const status=s.ok('status');
+  assert.match(status.coverageMarkdown,/三维场景/);
+  assert.match(status.coverageMarkdown,/从最后确认位置补齐/);
+  assert.equal(status.exploration.followUp,undefined);
+  assert.equal(JSON.parse(fs.readFileSync(oldTopic)).exploration.coverage[1].level,'identified');
+  const plan=s.ok('plan');
+  assert.doesNotMatch(plan.operation.input,/补发|告警|三维场景/);
+  s.finish();
+  const fresh=s.ok('explore','新问题');
+  assert.deepEqual(fresh.exploration.coverage,[]);
+  assert.equal(fresh.exploration.version,2);
+  assert.ok(fs.readFileSync(summary,'utf8').includes('三维场景'));
+});
+
+test('旧版探索待答问题在升级、恢复和重启后仍能完成，新操作开始独立记录覆盖',ctx=>{
+  const s=sandbox(ctx);
+  const initial=s.ok('explore','了解分词');
+  const {pendingQuestion:q}=s.ok('ask',initial.operation.id,'text','先看哪个方向？','古诗分词','文章分词');
+  s.ok('pause');
+  const legacy=state(s);
+  delete legacy.op.coverageRequired;
+  delete legacy.exploration.coverage;
+  fs.writeFileSync(path.join(s.dir(),'task.json'),JSON.stringify(legacy));
+  s.bind('upgrade');
+  const resumed=s.ok('resume',initial.task);
+  assert.deepEqual(resumed.pendingQuestion,q);
+  s.ok('answer',resumed.operation.id,q.id,'1');
+  const restarted=s.ok('restart',resumed.operation.id,'继续使用旧草稿');
+  assert.equal(restarted.operation.coverageRequired,false);
+  const saved=s.finish(undefined,{exploration:{topic:'分词',summary:'古诗分类讨论'}});
+  assert.equal(saved.coverageMarkdown,undefined);
+  assert.deepEqual(saved.exploration.coverage,[]);
+  const current=s.ok('explore','只讲节奏');
+  assert.equal(current.operation.coverageRequired,true);
+  const latest=explore(s,{coverage:[{domain:'other:prosody',title:'诗歌节奏',role:'core',item:'断句',
+    level:'deep',finding:'同一诗句可能有多种节奏',basis:'对比两种朗读方式'}]});
+  assert.equal(latest.exploration.topics,2);
+  assert.match(latest.coverageMarkdown,/诗歌节奏.*断句/);
+  assert.deepEqual(latest.exploration.pending,[]);
+  assert.equal(fs.existsSync(s.at('.kn/domains')),false);
+});
 
 test('探索新任务多主题、问答、恢复与延迟基线，确认后无参首次规划',ctx=>{
   const s=sandbox(ctx);

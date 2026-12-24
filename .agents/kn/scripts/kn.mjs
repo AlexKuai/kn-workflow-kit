@@ -4,6 +4,7 @@ import {beginAuto,advanceAuto} from './auto-plan.mjs';
 import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from './explore.mjs';
 import {recordConvergence} from './convergence.mjs';
 import {renderReview,renderArchive} from './review-output.mjs';
+import {renderCoverage} from './explore-output.mjs';
 import {implementation,checkArchive} from './verification.mjs';
 import { startPanel, panelStep, aggregate } from './panel.mjs';
 import {receipt} from './runtime.mjs';
@@ -22,11 +23,12 @@ const mine = () => all().find(t => t.owner === session);
 const output = data => console.log(JSON.stringify(data,null,2));
 const phases = ['plan','code','review-plan','review-code','explore'];
 
-function openOperation(t, action, text, snap) {
+function openOperation(t, action, text, snap, previous) {
   const id = randomUUID();
   const prefix = 'checkpoints/' + id + '/';
   t.op = {id,action,input:text,started:now(),base:snap.digest,
     draft:prefix+'draft.md', payload:prefix+'result.json', notes:[], web:t.web || snap.web};
+  if(action==='explore')t.op.coverageRequired=!previous || previous.coverageRequired===true;
   fs.mkdirSync(safePath(dirOf(t),prefix),{recursive:true,mode:0o700});
   fs.mkdirSync(safePath(dirOf(t),'evidence',id),{recursive:true,mode:0o700});
   // 首份规划前只留操作起点的文件摘要。恢复只传入原摘要值，不能覆盖现场。
@@ -64,7 +66,7 @@ function resume(t) {
   }
   if (was) {
     // Rotate both the operation ID and writable paths on takeover.
-    openOperation(target,was.action,was.input,{digest:was.base,web:was.web});
+    openOperation(target,was.action,was.input,{digest:was.base,web:was.web},was);
     Object.assign(target.op,{previous:was.id,notes:was.notes,resumed:now()});
     if(was.consultant)target.op.consultant=was.consultant;
     if(was.action.startsWith('review-')){
@@ -181,9 +183,10 @@ function finish(t) {
     t.decisions.push(...data.decisions);
   }
   const web = t.web || env.current.web || op.web || data.web === true;
-  let name,matrix,reviewMarkdown;
+  let name,matrix,reviewMarkdown,coverageMarkdown;
   if(action==='explore'){
     name=archiveTopic(t,data);
+    coverageMarkdown=renderCoverage(data.exploration.coverage,{current:true});
   } else if (action === 'plan') {
     const target=planTarget(t);
     check(data.scopeChanged===undefined || typeof data.scopeChanged==='boolean','scopeChanged 必须是布尔值');
@@ -233,7 +236,7 @@ function finish(t) {
     if(next==='review-plan')startPanel(t,env.changes);
   }
   save(t,'finish',{action,id:op.id,path:name,runtime:data.runtime});
-  return result(t,{completed:name,runtime:data.runtime,reviewMarkdown});
+  return result(t,{completed:name,runtime:data.runtime,reviewMarkdown,coverageMarkdown});
 }
 
 function stop(t,action) {
@@ -307,7 +310,7 @@ function run() {
     if(snap.digest!==old.base)invalidateAdvisor(t);
     if(old.action==='explore' && env.drift)t.state=view({...t,op:null},env).state;
     if(t.baseline)setHead(t,snap);
-    openOperation(t,old.action,old.input,snap);
+    openOperation(t,old.action,old.input,snap,old);
     if(old.consultant)t.op.consultant=snap.digest===old.base?old.consultant:
       {...old.consultant,status:'unavailable',gap:'工作区已变化，原 EA 依据失效'};
     if(old.action.startsWith('review-'))startPanel(t,env.changes);
@@ -317,7 +320,7 @@ function run() {
   }
   if (cmd === 'status') {
     authorize(t,cmd,input);
-    return result(t);
+    return result(t,{coverageMarkdown:renderCoverage(t?.exploration?.coverage)});
   }
   const effective = t && !t.op ? view(t,inspect(t)) : t;
   authorize(effective,cmd,input);

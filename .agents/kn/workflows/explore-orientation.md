@@ -27,6 +27,10 @@
   "runtime":{"main":{"model":null,"effort":null,"source":"未知"}},
   "exploration":{
     "topic":"避免重复建单",
+    "coverage":[
+      {"domain":"agent-framework","title":"Agent 框架","role":"core","item":"重复建单","level":"partial","finding":"响应丢失后可能重发，尚未核实服务端查重能力","followUp":"服务端怎样识别同一次报修？"},
+      {"domain":"security-privacy","title":"应用安全与隐私","role":"related","item":"日志隐私","level":"identified","finding":"报修记录可能包含联系方式，尚未深入"}
+    ],
     "summary":"创建成功后回复可能丢失。建议先核实服务端能否识别同一业务请求。尚未确认重试策略，工具权限和日志隐私留待按需讨论。"
   }
 }

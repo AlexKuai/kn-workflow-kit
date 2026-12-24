@@ -71,7 +71,11 @@ function describe(action,task,{active:t,inspection,hasTasks}){
   switch(action){
     case 'explore':
       if(!t)return '创建并绑定新任务，探索一个主题。';
-      if(t.exploration?.active)return '继续探索 e'+t.exploration.version+'，可补充、确认或撤回待移交的需求。';
+      if(t.exploration?.active){
+        const direction=t.exploration.followUp;
+        const hint=direction && !/[\r\n\u2028\u2029⭐]|\$kn[:-]/i.test(direction)?' 可先讨论「'+direction+'」。':'';
+        return '继续探索 e'+t.exploration.version+'，可补充、确认或撤回待移交的需求。'+hint;
+      }
       return '在当前任务探索一个主题，保留原阶段进度。';
     case 'plan':
     case 'auto-plan':return planning(task,t,inspection,action==='auto-plan');
