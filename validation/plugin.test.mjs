@@ -70,7 +70,7 @@ function installFixture(ctx){
   return plugin;
 }
 
-test('两种分发均保留三份探索参考和二十六个基础领域，新增领域可自动收录',()=>{
+test('两种分发均保留三份探索参考和三十个基础领域，新增领域可自动收录',()=>{
   const files=packageFiles();
   const required={
     authentication:'认证',realtime:'实时通信',dashboard:'仪表盘',api:'API',database:'数据库',search:'搜索',
@@ -79,7 +79,8 @@ test('两种分发均保留三份探索参考和二十六个基础领域，新�
     '3d-graphics':'3D 图形与可视化','llm-rag':'大模型应用与 RAG',concurrency:'并发与任务调度',
     'security-privacy':'应用安全与隐私',performance:'性能与容量',observability:'可观测性与故障排查',
     messaging:'消息队列与事件驱动',consistency:'分布式一致性',plugins:'插件与扩展机制',
-    iot:'设备接入与物联网',gis:'GIS 与空间数据'
+    iot:'设备接入与物联网',gis:'GIS 与空间数据',
+    mobile:'移动端',desktop:'桌面端','data-etl':'数据处理与 ETL',i18n:'国际化与本地化'
   };
   const source=fs.readdirSync(path.join(root,'.agents/kn/domains')).filter(f=>f.endsWith('.md')).sort();
   assert.deepEqual(Object.keys(files).filter(f=>f.startsWith('kn/domains/')).sort(),source.map(f=>'kn/domains/'+f));
@@ -106,6 +107,47 @@ test('两种分发均保留三份探索参考和二十六个基础领域，新�
   }
 });
 
+const domainScenarios=[
+  {name:'移动端离线巡检',ids:['mobile','iot','caching','api'],keywords:['iOS','Android','离线同步']},
+  {name:'桌面端插件管理',ids:['desktop','plugins','file-management','deployment'],keywords:['多窗口','托盘','安装升级']},
+  {name:'每日增量同步',ids:['data-etl','database','concurrency','observability'],keywords:['ETL','增量同步','历史回填']},
+  {name:'多语言跨国业务',ids:['i18n','frontend','mobile','api'],keywords:['国际化','本地化','RTL','时区']}
+];
+
+function domainFixture(ctx,mode){
+  const plugin=mode==='插件版'?installFixture(ctx):null;
+  const s=sandbox(ctx,plugin);
+  const kit=plugin||s.at('.agents');
+  const script=path.join(kit,'kn/scripts/domains.mjs');
+  const run=(cwd,...args)=>spawnSync(process.execPath,[script,...args],{cwd,encoding:'utf8',windowsHide:true});
+  function query(...args){
+    const child=run(s.at(),...args);
+    assert.equal(child.status,0,child.stderr);
+    return JSON.parse(child.stdout);
+  }
+  return {plugin,s,kit,run,query};
+}
+
+for(const mode of ['复制版','插件版'])test(mode+'可按四组跨领域场景读取完整资料，索引不包含正文',ctx=>{
+  const {s,query}=domainFixture(ctx,mode);
+  function readDomains(...args){
+    const {domains,warnings}=query(...args);
+    assert.deepEqual(warnings,[]);
+    return domains;
+  }
+  const index=readDomains('list');
+  assert.ok(index.every(row=>!('content' in row)));
+  for(const {name,ids,keywords} of domainScenarios){
+    const primary=index.find(row=>row.id===ids[0]);
+    assert.ok(primary,name+' 未被索引');
+    for(const word of keywords)assert.ok(primary.keywords.includes(word),name+' 缺少关键词 '+word);
+    const docs=readDomains('read',...ids);
+    assert.deepEqual(docs.map(row=>row.id).sort(),[...ids].sort(),name);
+    assert.ok(docs.every(row=>row.source==='builtin' && row.content.includes('## 测试与验收')),name);
+  }
+  assert.ok(!fs.existsSync(s.at('.kn')));
+});
+
 test('经目录别名启动领域脚本时仍有完整输出，按项目读取资料',ctx=>{
   const plugin=installFixture(ctx);
   const s=sandbox(ctx);
@@ -124,16 +166,7 @@ test('经目录别名启动领域脚本时仍有完整输出，按项目读取�
 });
 
 for(const mode of ['复制版','插件版'])test(mode+'按需读领域、切换项目并保留探索任务，领域资料不进入需求或代码基线',ctx=>{
-  const plugin=mode==='插件版'?installFixture(ctx):null;
-  const s=sandbox(ctx,plugin);
-  const kit=plugin||s.at('.agents');
-  const script=path.join(kit,'kn/scripts/domains.mjs');
-  const run=(cwd,...args)=>spawnSync(process.execPath,[script,...args],{cwd,encoding:'utf8',windowsHide:true});
-  function query(...args){
-    const child=run(s.at(),...args);
-    assert.equal(child.status,0,child.stderr);
-    return JSON.parse(child.stdout);
-  }
+  const {plugin,s,kit,run,query}=domainFixture(ctx,mode);
   const index=query('list');
   assert.ok(index.domains.some(x=>x.id==='3d-graphics' && !x.content));
   assert.ok(!fs.existsSync(s.at('.kn')));
