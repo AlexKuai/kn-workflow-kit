@@ -23,6 +23,24 @@ function manager(ctx){
   return {home,cli,installed,run:(action,v)=>manage(home,cli,action,files(v))};
 }
 
+test('中文目录连续升级、卸载后不残留备份或插件源，保留同目录其他文件',ctx=>{
+  const {home}=manager(ctx);
+  const folder=path.join(home,'离线 安装');
+  fs.mkdirSync(folder);
+  const keep=path.join(folder,'个人设置');
+  fs.writeFileSync(keep,'保留');
+  const cli=simulated(folder);
+  const run=(action,v)=>manage(folder,cli,action,files(v));
+  run('install','1.4.1');
+  for(const version of ['2.0.0','2.0.1']){
+    run('upgrade',version);
+    assert.ok(!fs.existsSync(path.join(folder,'kn-workflow-kit.previous')));
+  }
+  run('uninstall','2.0.1');
+  assert.ok(!fs.existsSync(path.join(folder,'kn-workflow-kit')));
+  assert.equal(fs.readFileSync(keep,'utf8'),'保留');
+});
+
 test('允许从 1.1.4 的九技能安装升级，1.2.0 缺少探索时拒绝激活并回滚',async ctx=>{
   const {home,cli,run,installed}=manager(ctx);
   const legacy=version=>{

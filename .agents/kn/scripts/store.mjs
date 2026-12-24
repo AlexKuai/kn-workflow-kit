@@ -9,12 +9,13 @@ import { hints, receipt } from './runtime.mjs';
 import {advisorInput} from './advisor.mjs';
 import { pendingQuestion } from './questions.mjs';
 import { isTaskId, nextId, taskLabel } from './naming.mjs';
+import { config } from './config.mjs';
 
 const tasks = () => safePath('tasks');
 export const now = () => new Date().toISOString();
 export const session = hash(process.env.KN_SESSION_ID || process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION_ID || '');
 export const hasSession = session !== hash('');
-export const schema = read(new URL('../version.json',import.meta.url)).schema;
+export const schema = config.schema;
 export function all() {
   if (!fs.existsSync(tasks())) return [];
   const list = [];

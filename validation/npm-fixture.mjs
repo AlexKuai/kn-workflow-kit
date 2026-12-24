@@ -15,7 +15,7 @@ export function isolatedNpm(dir,source){
   Object.assign(env,{PATH:[binDir,path.dirname(process.execPath),source.PATH??source.Path].join(path.delimiter),
     npm_config_userconfig:path.join(dir,'empty.npmrc'),npm_config_registry:'http://127.0.0.1:1/',
     npm_config_cache:path.join(dir,'empty-cache'),npm_config_force:'false',npm_config_ignore_scripts:'true'});
-  const global=(action,target)=>npm(dir,[action,'-g','--prefix',prefix,target],env);
+  const global=(action,target)=>npm(dir,[action,'-g','--prefix',prefix,...(action==='install'?['--engine-strict']:[]),target],env);
   const kn=(action,ok=true)=>{
     assert.ok(fs.existsSync(bin),bin);
     assert.match(action,/^[a-z-]+$/);

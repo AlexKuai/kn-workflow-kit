@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
+import {removeDirectory} from './install.mjs';
 
 // Windows 的 npm.cmd 需要 shell。直接执行 npm 自带的 JS 入口，路径按参数传递。
 function npmCommand(){
@@ -36,5 +37,5 @@ export function pack(dir,version,engines,installer,license,readme){
     const output=path.join(dir,metadata.name+'.tgz');
     fs.copyFileSync(path.join(stage,filename),output);
     return output;
-  }finally{fs.rmSync(stage,{recursive:true,force:true,maxRetries:4});}
+  }finally{removeDirectory(stage);}
 }

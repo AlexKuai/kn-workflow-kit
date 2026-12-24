@@ -74,6 +74,38 @@ test('非法内置领域导致打包失败，错误的项目文件只给出警�
   assert.throws(()=>builtinDomains(builtin));
 });
 
+test('路径与句柄设备号不同时拒绝，Windows 路径设备号为零时复核两个句柄',ctx=>{
+  const {builtin}=fixture(ctx);
+  const lstat=fs.lstatSync;
+  let device=123456789n;
+  ctx.mock.method(fs,'lstatSync',(file,options)=>{
+    const stat=lstat(file,options);
+    if(options?.bigint && stat.isFile())stat.dev=device;
+    return stat;
+  });
+  assert.throws(()=>builtinDomains(builtin),/文件已变化/);
+  device=0n;
+  if(process.platform==='win32')assert.equal(builtinDomains(builtin)[0].content,sample);
+});
+
+test('领域文件在检查后被替换或被新增硬链接时拒绝读取',ctx=>{
+  const {builtin,project}=fixture(ctx);
+  const file=path.join(builtin,'viewer.md'),other=path.join(project,'other.md');
+  fs.writeFileSync(other,sample);
+  const open=fs.openSync;
+  let change=()=>fs.renameSync(other,file);
+  ctx.mock.method(fs,'openSync',(name,...args)=>{
+    if(name===file && change){
+      change();
+      change=null;
+    }
+    return open(name,...args);
+  });
+  assert.throws(()=>builtinDomains(builtin),/文件已变化/);
+  change=()=>fs.linkSync(file,other);
+  assert.throws(()=>builtinDomains(builtin),/文件已变化/);
+});
+
 test('领域读取跳过链接文件和目录，包括整个 .kn 指向项目外的情况',ctx=>{
   const {builtin,project,dir}=fixture(ctx);
   const remote=path.join(project,'outside.md');

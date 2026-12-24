@@ -73,13 +73,16 @@ try{
   console.log('本地插件安装、重复安装、升级、降级拦截、技能发现、任务隔离和卸载验证通过');
   // 本地可传入原版安装包，CI 用隔离目录构建相同任务格式的历史版本。
   const legacy=process.argv[2]?path.resolve(process.argv[2]):build(path.join(tmp,'single'),'1.0.0');
-  const previous=process.argv[3]?path.resolve(process.argv[3]):buildBundles(path.join(tmp,'npm'),'1.0.1').tarball;
-  const stable=process.argv[4]?path.resolve(process.argv[4]):buildBundles(path.join(tmp,'stable'),'1.0.2').tarball;
+  const packages=new Map();
+  for(const [i,from] of ['1.0.1','1.0.2','1.4.1'].entries()){
+    const supplied=process.argv[i+3];
+    packages.set(from,supplied?path.resolve(supplied):buildBundles(path.join(tmp,from),from).tarball);
+  }
   const {install,uninstall,kn,bin}=isolatedNpm(tmp,env);
-  for(const from of ['1.0.0','1.0.1','1.0.2']){
+  for(const from of ['1.0.0',...packages.keys()]){
     if(from==='1.0.0')run([legacy,'install']);
     else{
-      install(from==='1.0.1'?previous:stable);
+      install(packages.get(from));
       kn('install');
     }
     assert.equal(installed().version,from);
@@ -102,6 +105,13 @@ try{
     assert.equal(installed().version,version);
     assert.deepEqual(fs.readFileSync(legacyTask),checkpoint);
     const upgradedScript=path.join(installed().installedPath,'kn/scripts/kn.mjs');
+    if(from==='1.4.1'){
+      const query=path.join(installed().installedPath,'kn/scripts/domains.mjs');
+      const report=JSON.parse(run([query,'read','inspection']));
+      assert.deepEqual(report.warnings,[]);
+      assert.equal(report.domains[0].source,'project');
+      assert.deepEqual(fs.readFileSync(custom),example);
+    }
     const resumed=JSON.parse(run([upgradedScript,'resume',original.task]));
     assert.equal(resumed.task,original.task);
     assert.equal(resumed.autoPlan.id,original.autoPlan.id);

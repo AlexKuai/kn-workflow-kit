@@ -40,7 +40,7 @@ test('技能丢失、名称错误或引用失效时检查必须失败',ctx=>{
 test('运行配置、MIT 许可证和第三方移植来源齐全',()=>{
   const config = JSON.parse(read(path.join(kn,'version.json')));
   assert.ok(Number.isInteger(config.schema) && config.schema>0);
-  assert.equal(config.node,'>=22');
+  assert.equal(config.node,'>=24');
   const license = read(path.join(root,'LICENSE'));
   assert.equal(read(path.join(kn,'LICENSE')),license);
   const sources = JSON.parse(read(path.join(kn,'licenses','sources.json')));

@@ -6,10 +6,10 @@
 
 | 工作流 | 触发方式 | 验证范围 |
 | --- | --- | --- |
-| [CI](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/ci.yml) | main 推送、面向 main 的 PR、手动 | Ubuntu、Windows、macOS × Node.js 22 和 24。三个 Node.js 22 作业另用 Codex CLI 0.177.4 验证三种分发方式。Ubuntu 的插件生命周期测试使用隔离网络命名空间 |
-| [Codex Compatibility](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/codex-compatibility.yml) | 每周一 01:17 UTC、手动 | Ubuntu、Node.js 22、运行时解析的 `@openai/codex@latest` |
+| [CI](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/ci.yml) | main 推送、面向 main 的 PR、手动 | Ubuntu、Windows、macOS × Node.js 24 和 26。六组均用 Codex CLI 0.177.4 验证三种分发方式。Ubuntu 的插件生命周期测试使用隔离网络命名空间。Ubuntu 和 Windows 另用 Node.js 24.0.0 检查任务入口、领域读取、中文路径连续构建与模拟升级卸载 |
+| [Codex Compatibility](https://github.com/AlexKuai/kn-workflow-kit/actions/workflows/codex-compatibility.yml) | 每周一 01:17 UTC、手动 | Ubuntu、Node.js 24 和 26、运行时解析的 `@openai/codex@latest` |
 
-在 Actions 页面选择工作流后点击 **Run workflow** 即可手动复测。每个作业在摘要中记录平台、实际版本和分项结果。若仅兼容性检查失败，先查看首次失败的 CLI 版本和 `skills/list` 返回结果。固定版由 CI 工作流显式指定，兼容性检查不会自动改动它。
+在 Actions 页面选择工作流后点击 **Run workflow** 即可手动复测。完整验证作业在摘要中记录平台、Node.js、npm、Codex CLI 实际版本及测试、技能发现、插件生命周期结果。若仅兼容性检查失败，先查看首次失败的 CLI 版本和 `skills/list` 返回结果。固定版由 CI 工作流显式指定，兼容性检查不会自动改动它。
 
 ## 单元测试与覆盖率
 
@@ -26,13 +26,13 @@
 | 范围 | 模块 | 通过条件 |
 | --- | --- | --- |
 | P0 核心规则 | rules、auto-plan、convergence、panel、verification、explore | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
-| P1 辅助模块 | advisor、domains、explore-output、guidance、questions、naming、review-output、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
+| P1 辅助模块 | advisor、config、domains、explore-output、guidance、questions、naming、review-output、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
 
 每项比例用六个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种原有状态、2 种探索状态与十条命令的权限矩阵，以及领域资料读取、评审结论、自动循环、基线、收敛、身份、仲裁、网页、证据和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
 
 首次达标基准取自 Windows、Node.js 22.22.0 对 1.1.0 源码的 34 项单元测试。P0 行覆盖率为 **100.00%**，函数为 **100.00%**，分支为 **96.60%**。这是核心规则的单元测试基准，不能据此推断整包覆盖率或模型评审质量。覆盖率下降须在 PR 中解释，保留可复核的对比结果。
 
-CI 在 Ubuntu、Node.js 22 上单独执行覆盖率门禁，在 GitHub Actions 作业摘要显示结果。三平台的六组回归仍执行全部单元测试。若门禁失败，先检查用例失败和缺失模块，再按未覆盖行及条件补测。可单独运行 `node --test validation/coverage.test.mjs` 检查门禁能否识别临时副本中故意制造的缺失用例、空采样和覆盖率不足。
+CI 在 Ubuntu、Node.js 24 上单独执行覆盖率门禁，在 GitHub Actions 作业摘要显示结果。三平台的六组回归仍执行全部单元测试。若门禁失败，先检查用例失败和缺失模块，再按未覆盖行及条件补测。可单独运行 `node --test validation/coverage.test.mjs` 检查门禁能否识别临时副本中故意制造的缺失用例、空采样和覆盖率不足。
 
 ## 本地复测
 
@@ -71,11 +71,11 @@ CI 在 Ubuntu、Node.js 22 上单独执行覆盖率门禁，在 GitHub Actions �
 
 从源码根目录执行 `node plugin/build.mjs --version` 查询版本，执行 `node plugin/build.mjs` 打包。构建器只打包所列资源，版本由 `.agents/kn/version.json` 提供，独立于任务 schema。新增资源须同步检查构建清单。按[贡献指南](../CONTRIBUTING.md#分发版本)维护分发版本，测试对照配置检查实际产物，并用独立的历史版本和固定预期验证升级规则。
 
-构建需要 Node.js 22+ 与 npm，输出 `dist/kn-workflow-kit.tgz` 和 `dist/kn-workflow-kit.mjs`，通过独立可信渠道交付版本和相应的 SHA-256。CI 不上传安装包。测试使用临时 npm 全局目录和独立缓存，禁用安装脚本。CI 在不同临时目录构建与历史任务格式兼容的测试包，另测同路径换包升级。
+构建需要 Node.js 24.0.0 或更高版本 与 npm，输出 `dist/kn-workflow-kit.tgz` 和 `dist/kn-workflow-kit.mjs`，通过独立可信渠道交付版本和相应的 SHA-256。CI 不上传安装包。测试使用临时 npm 全局目录和独立缓存，禁用安装脚本。CI 在不同临时目录构建与历史任务格式兼容的测试包，另测同路径换包升级。
 
-若保留了可信的历史包，可依次向 `node validation/plugin-native.mjs` 传入 1.0.0 单文件安装器、1.0.1 npm 包和 1.0.2 npm 包的路径。省略的参数使用临时构建的对应版本。每次迁移都用 `kn setup` 升级并检查实际技能发现，恢复暂停任务，确认卸载后仍保留任务数据。
+若保留了可信的历史包，可依次向 `node validation/plugin-native.mjs` 传入 1.0.0 单文件安装器、1.0.1、1.0.2 和 1.4.1 npm 包的路径。空参数或省略的参数使用当前源码临时构建的对应版本，仅模拟历史版本号。验证真实的 1.4.1 升级时，第四个参数传入由 1.4.1 源码构建的离线包。每次迁移都用 `kn setup` 升级并检查实际技能发现，恢复暂停任务，确认卸载后仍保留任务数据。1.4.1 升级后还会读取项目自定义领域资料。
 
-Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.js 22 作业还在无外网的命名空间中运行。桌面端验收需另行确认同一用户下重启后能找到 KN 插件、能在新项目调用十个命令以及卸载后命令消失。
+Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.js 24、26 作业还在无外网的命名空间中运行。桌面端验收需另行确认同一用户下重启后能找到 KN 插件、能在新项目调用十个命令以及卸载后命令消失。
 
 技能发现支持将原生可执行文件路径作为第一个参数传入。CI 只在运行器临时目录安装 Codex，并通过 `KN_CODEX_DIR` 指定 npm 安装前缀。自动化测试使用构造的评审 JSON，不发起模型请求。卡片、子 Agent 问答、真实浏览器操作、权限提示和桌面端体验按下方清单单独验收。
 

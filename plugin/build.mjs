@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import {pack} from './npm.mjs';
+import {removeDirectory} from './install.mjs';
 import {builtinDomains} from '../.agents/kn/scripts/domains.mjs';
+import {config,isMain,minimum,requireNode} from '../.agents/kn/scripts/config.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -8,13 +10,12 @@ import {gzipSync} from 'node:zlib';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const read=file=>fs.readFileSync(path.join(root,file),'utf8').replaceAll('\r\n','\n');
-const config=JSON.parse(read('.agents/kn/version.json'));
 const json=value=>JSON.stringify(value,null,2)+'\n';
 const skills=['explore','plan','auto-plan','review-plan','code','review-code','status','pause','resume','done'];
 
 // 只收录明确分发的文件，避免把本地任务、开发配置或临时脚本放入离线包。
 const resources={
-  scripts:'advisor auto-plan convergence domains explore explore-output guidance kn layout naming panel questions review-output rules runtime store threads verification workspace'.split(' ').map(s=>s+'.mjs'),
+  scripts:'advisor auto-plan config convergence domains explore explore-output guidance kn layout naming panel questions review-output rules runtime store threads verification workspace'.split(' ').map(s=>s+'.mjs'),
   workflows:'advisor auto-plan code explore explore-orientation explore-checks explore-domains plan protocol recovery review'.split(' ').map(s=>s+'.md'),
   reviewers:'browser code convergence independent plan'.split(' ').map(s=>s+'.md'),
   templates:['domain.md','panel.md','result.md'],
@@ -60,7 +61,7 @@ function bundle(version){
   const payload=gzipSync(JSON.stringify(files),{level:9}).toString('base64');
   const digest=createHash('sha256').update(payload).digest('hex');
   const installer=read('plugin/install.mjs');
-  return isCli=>installer+"\nmain('"+payload+"','"+digest+"','"+version+"',"+isCli+");\n";
+  return isCli=>installer+"\nmain('"+payload+"','"+digest+"','"+version+"',"+isCli+","+minimum+");\n";
 }
 
 function singleFile(dir,source){
@@ -71,6 +72,7 @@ function singleFile(dir,source){
 }
 
 export function build(dir=path.join(root,'dist'),version=config.version){
+  requireNode();
   return singleFile(dir,bundle(version)(false));
 }
 
@@ -87,6 +89,7 @@ function prepare(dir,version){
 
 // 两个文件都准备好后再替换。同一输出目录只允许一个构建写入。
 export function buildBundles(dir=path.join(root,'dist'),version=config.version){
+  requireNode();
   fs.mkdirSync(dir,{recursive:true});
   const stage=path.join(dir,'.kn-build');
   try{
@@ -122,17 +125,22 @@ export function buildBundles(dir=path.join(root,'dist'),version=config.version){
     }
     throw error;
   }finally{
-    if(!keep)fs.rmSync(stage,{recursive:true,force:true,maxRetries:4});
+    if(!keep)removeDirectory(stage);
   }
 }
 
-if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+if(isMain(import.meta)){
   const args=process.argv.slice(2);
   if(!args.length){
-    const outputs=buildBundles();
-    console.log('KN Workflow Kit 构建成功，版本 '+config.version);
-    for(const file of Object.values(outputs))
-      console.log(file,'SHA-256',createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
+    try{
+      const outputs=buildBundles();
+      console.log('KN Workflow Kit 构建成功，版本 '+config.version);
+      for(const file of Object.values(outputs))
+        console.log(file,'SHA-256',createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
+    }catch(error){
+      console.error(error.message);
+      process.exitCode=1;
+    }
   }else if(args.length===1 && args[0]==='--version'){
     console.log(config.version);
   }else{

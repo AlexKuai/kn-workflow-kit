@@ -13,7 +13,7 @@ import {simulated} from './unit/simulated.mjs';
 const names=expected.map(s=>s.slice(3));
 function temp(ctx){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'KN 离线-'));
-  ctx.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:3}));
+  ctx.after(()=>fs.promises.rm(dir,{recursive:true,force:true,maxRetries:3}));
   return dir;
 }
 
@@ -461,13 +461,16 @@ test('技能发现处理服务器提前退出、协议错误和超时，不遗�
 
 test('单文件 setup 不接受附加参数，已有安装锁时不修改锁',ctx=>{
   const dir=temp(ctx),home=path.join(dir,'home'),file=build(dir);
-  const call=(...args)=>spawnSync(process.execPath,[file,...args],{cwd:dir,encoding:'utf8',env:{...process.env,CODEX_HOME:home}});
+  const call=(...args)=>spawnSync(process.execPath,[file,...args],{cwd:dir,encoding:'utf8',
+    env:{...process.env,CODEX_HOME:home,KN_CODEX_BIN:path.join(dir,'no-codex')}});
   const extra=call('setup','--force');
   assert.equal(extra.status,1);
   assert.match(extra.stderr,/用法.*setup/);
   // 安装器外层版本与压缩资源中的插件版本不一致时，不能宣告「版本一致」。
   const source=fs.readFileSync(file,'utf8');
-  fs.writeFileSync(file,source.replace(/'\d+\.\d+\.\d+',false\);\s*$/,"'0.0.0',false);"));
+  const changed=source.replace(/'\d+\.\d+\.\d+'(?=,false,\d+\);\s*$)/,"'0.0.0'");
+  assert.ok(changed!==source,'未构造出安装器版本不一致的样本');
+  fs.writeFileSync(file,changed);
   const mismatch=call('setup');
   assert.equal(mismatch.status,1);
   assert.match(mismatch.stderr,/安装器与插件版本不一致/);
