@@ -4,6 +4,7 @@ import {advisorStep,invalidateAdvisor,revisionQuestion,validateRevision} from '.
 import {beginAuto,advanceAuto} from './auto-plan.mjs';
 import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from './explore.mjs';
 import {recordConvergence} from './convergence.mjs';
+import {decisionSummary} from './guidance.mjs';
 import {renderReview,renderArchive} from './review-output.mjs';
 import {renderCoverage} from './explore-output.mjs';
 import {implementation,checkArchive,planChecks,verificationSummary} from './verification.mjs';
@@ -21,7 +22,11 @@ const entry = planning || cmd==='explore';
 const named = entry && args.length>1 && args[0] === '--title';
 const input = named ? args[3] : args.join(' ').trim();
 const mine = () => all().find(t => t.owner === session);
-const output = data => console.log(JSON.stringify(data,null,2));
+function output(data){
+  if(!data.error && (cmd==='status' || (data.reviewMarkdown && !data.operation)))
+    data={decisionSummary:decisionSummary(data),...data};
+  console.log(JSON.stringify(data,null,2));
+}
 const phases = ['plan','code','review-plan','review-code','explore'];
 
 function openOperation(t, action, text, snap, previous) {
@@ -150,6 +155,7 @@ function unavailable(t) {
   const agents=aggregate(t,data,reason);
   data.runtime=receipt(data.runtime,op.panel.roles);
   review(t,phase,data,agents);
+  t.reviews.at(-1).unavailable=true;
   const file='reviews/'+t.reviews.length+'-'+phase+'.md';
   const {body,reviewMarkdown}=reviewReport(t,data);
   write(safePath(dirOf(t),file),body);

@@ -13,6 +13,7 @@ function skipPA(s,r){
 const pass=()=>report([],{resolved:{F1:'验收要求与算法一致'}});
 const task=s=>JSON.parse(fs.readFileSync(path.join(s.dir(),'task.json')));
 function active(r,action,reviews){
+  assert.equal(r.decisionSummary,undefined);
   assert.equal(r.operation.action,action);
   assert.equal(r.autoPlan.reviews,reviews);
   assert.equal(r.autoPlan.limit,3);
@@ -23,6 +24,7 @@ function stopped(r,reason,state,reviews){
   assert.equal(r.state,state);
   assert.equal(r.operation,undefined);
   assert.equal(r.autoPlan.reason,reason);
+  assert.equal(r.decisionSummary.command,r.next.find(n=>n.recommended).command);
   assert.equal(r.autoPlan.reviews,reviews);
   if(reason==='ready')assert.equal(r.next[0].command,'$kn-code');
 }

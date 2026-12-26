@@ -423,6 +423,9 @@ test('规划直接创建关键行为，跳过两类评审仍移交，证据被�
   const invalid=s.ok('status');
   assert.equal(invalid.state,'coded');
   assert.equal(invalid.evidenceChanged,true);
+  assert.match(invalid.decisionSummary.reason,/证据/);
+  assert.equal(invalid.decisionSummary.command,'$kn-review-code');
+  assert.doesNotMatch(invalid.decisionSummary.markdown,/可以归档|\$kn-done/);
   assert.deepEqual(invalid.verificationSummary,{critical:'0/1',regression:'0/0',pending:['V1']});
   assert.equal(invalid.verificationItems[0].status,'pending');
   assert.equal(invalid.next.some(i=>i.command==='$kn-done'),false);

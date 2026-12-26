@@ -29,9 +29,15 @@ test('自动规划的移交、两条建议、复用与关闭均按最终评审�
   const second=s.finish(report([finding(1,'P3'),finding(2,'P3')]));
   check(s,second,['F1P3','F2P3']);
   const before=archive(s,second.completed);
+  assert.equal(second.decisionSummary.command,'$kn-plan');
+  assert.match(second.decisionSummary.markdown,/可以进入实现.*[\s\S]*2 项.*建议/);
+  assert.doesNotMatch(before,/⭐|\$kn-plan|decisionSummary/);
   const reuse=s.ok('auto-plan');
   assert.equal(reuse.reviewMarkdown,second.reviewMarkdown);
   assert.equal(reuse.autoPlan.reviews,0);
+  assert.equal(reuse.decisionSummary.command,'$kn-code');
+  assert.match(reuse.decisionSummary.reason,/复用/);
+  assert.deepEqual(s.ok('status').decisionSummary,reuse.decisionSummary);
   assert.equal(archive(s,second.completed),before);
   s.ok('review-plan');
   const third=s.finish(report([],{resolved:{F1:'已核验一',F2:'已核验二'}}));
@@ -65,8 +71,46 @@ test('恢复后评审不可用时展示已知缺口，不能输出通过',ctx=>{
   s.doPlan();s.ok('review-plan');
   const resumed=s.ok('resume');
   const r=s.ok('unavailable',resumed.operation.id,'无法委派');
+  assert.match(r.decisionSummary.markdown,/评审不可用/);
+  assert.equal(r.decisionSummary.command,'$kn-review-plan');
+  assert.deepEqual(s.ok('status').decisionSummary,r.decisionSummary);
   const md=check(s,r,[]);
   assert.match(md,/评审未完成/);
   assert.match(md,/固定评审者.*0\/4/);
   assert.match(md,/评审范围与缺口[\s\S]*无法委派/);
+});
+
+test('首屏区分本轮新增、历史未决和验证缺口，状态查询不改写报告或任务',ctx=>{
+  const s=sandbox(ctx);
+  s.doPlan();s.doCode();
+  s.ok('review-code');
+  const a=s.finish(report([{...issue('P2'),key:'old',title:'输入越界'}]));
+  assert.match(a.decisionSummary.reason,/新增.*F1/);
+  s.ok('review-code');
+  const b=s.finish(report([{...issue('P2'),key:'new',title:'缺少边界检查'}]));
+  assert.equal(b.state,'code-blocked');
+  assert.match(b.decisionSummary.reason,/新增.*F2.*历史.*F1.*缺口/);
+  const task=archive(s,'task.json');
+  assert.deepEqual(s.ok('status').decisionSummary,b.decisionSummary);
+  assert.equal(archive(s,'task.json'),task);
+  assert.doesNotMatch(archive(s,b.completed+'.json'),/decisionSummary/);
+  const op=s.ok('code').operation;
+  s.ok('ask',op.id,'text','是否保留原行为？','保留','调整');
+  const waiting=s.ok('status');
+  assert.match(waiting.decisionSummary.markdown,/待答.*[\s\S]*直接回复/);
+  assert.equal(waiting.decisionSummary.command,'$kn-resume');
+  assert.equal(s.fail('done').decisionSummary,undefined);
+});
+
+test('首次规划尚未提交时按检查点提示恢复或回答，不能提示另开任务',ctx=>{
+  const s=sandbox(ctx);
+  const o=s.ok('plan','首次需求').operation;
+  const first=s.ok('status');
+  assert.match(first.decisionSummary.conclusion,/恢复/);
+  assert.doesNotMatch(first.decisionSummary.markdown,/未绑定/);
+  s.ok('ask',o.id,'text','需要支持断网吗？','支持','仅在线');
+  const pending=s.ok('status');
+  assert.match(pending.decisionSummary.conclusion,/待答/);
+  assert.match(pending.decisionSummary.action,/直接回复/);
+  assert.equal(pending.decisionSummary.command,'$kn-resume');
 });
