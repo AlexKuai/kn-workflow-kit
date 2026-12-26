@@ -19,7 +19,7 @@ const resources={
   workflows:'advisor auto-plan code explore explore-orientation explore-checks explore-domains plan protocol recovery review'.split(' ').map(s=>s+'.md'),
   reviewers:'browser code convergence independent plan'.split(' ').map(s=>s+'.md'),
   templates:['domain.md','panel.md','result.md'],
-  licenses:['compound-engineering-plugin.txt','gsd-core.txt','gstack.txt','superpowers.txt','复用对照.md','sources.json']
+  licenses:['compound-engineering-plugin.txt','gsd-core.txt','gstack.txt','mattpocock-skills.txt','superpowers.txt','复用对照.md','sources.json']
 };
 
 export function packageFiles(version=config.version){

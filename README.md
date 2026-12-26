@@ -275,4 +275,4 @@ node validation/plugin-native.mjs
 
 本项目采用 [MIT 许可证](LICENSE)。复制工具包时，`.agents/kn/LICENSE` 会随目录一同分发。
 
-四个 MIT 项目的工作方法和提示规则已按 KN 的流程改写，Node.js 脚本为本项目实现。详见 [固定提交与来源清单](.agents/kn/licenses/sources.json) 和同目录的许可声明。
+KN 借鉴 Compound Engineering、Superpowers、GSD、gstack 和 Matt Pocock Skills，独立运行，无需安装这五个插件。详见[固定提交与来源清单](.agents/kn/licenses/sources.json)和[复用对照](.agents/kn/licenses/复用对照.md)。

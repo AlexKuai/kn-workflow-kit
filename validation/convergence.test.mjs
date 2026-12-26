@@ -399,6 +399,27 @@ function replay(r,extras={}){
   return {CR4:{checks:{V1:{...pass,test:'node --test owner',assertion:'只写 B',actual:'1 项通过',exitCode:0}}},
     CR5:{runs:[r.run(),run],checks:{V1:{...pass,run:run.evidence}}},...extras};
 }
+test('关键行为的测试漏验目标值，实测成功也保留缺口，补断言复核后归档',ctx=>{
+  const s=setup(ctx);
+  s.plan('按选择保存',{critical:[{...saveCase,refs:['R2']}]});
+  s.implement({V1:'测试返回成功，退出 0'});
+  const a=s.start('review-code');
+  const gap='只检查 A，漏写 B 仍会通过';
+  const first=a.finish(replay(a,{CR4:{checks:{V1:{result:'gap',evidence:gap}}}}));
+  assert.equal(first.state,'code-incomplete');
+  assert.equal(first.verificationItems[0].proof.CR4.evidence,gap);
+  assert.equal(first.verificationItems[0].proof.CR5.result,'pass');
+  assert.equal(first.issues.length,0);
+  assert.deepEqual(first.lastReview.gaps,['V1 未完成独立核实，CR4 gap，CR5 pass']);
+  assert.ok(!first.next.some(x=>x.command==='$kn-done'));
+  s.fail('done');
+  s.implement({V1:'补验 B=37，A=12'});
+  const b=s.start('review-code');
+  const reports=replay(b);
+  reports.CR4.checks.V1.assertion='漏写时 B 仍为 25，断言 B=37 会失败，A 仍为 12';
+  assert.equal(b.finish(reports).state,'code-pass');
+  s.ok('done');
+});
 test('规划直接创建关键行为，跳过两类评审仍移交，证据被改后禁止归档',ctx=>{
   const s=setup(ctx);
   const p=s.plan('按选择保存',{critical:[{...saveCase,refs:['R2']}]});

@@ -30,7 +30,7 @@ CR5 的 first 成员对象另须包含独立判断，例如 `"browserImpact":{"d
 {"members":[{"role":"CR5","agent":"实际子线程ID","summary":"复核结论和运行条件","complete":true,"coverage":{"R1":"需求与实测对照","P1":"核对规划第一行","C1":"文件和实际调用路径"},"findings":[],"resolved":{"F1":"原复现步骤、现有行为和证据"},"runs":[{"kind":"cli","entry":"node a.js 2","expected":"4","actual":"4，退出 0","evidence":"cli.txt"}]}]}
 ```
 
-- 每人都交 summary、complete、coverage、findings，缺口写 complete=false 和 gap。按 panel.scope 的 R（已登记需求）、D（确认决定）、P（非空规划行）、M（测试矩阵行）、C（累计变更文件）逐个映射可定位的依据或不适用原因。全组合计覆盖所有编号，每人至少一项。聚焦复审中仅 panel.planning.carry 的未变 P 项可以沿用上次证据，受影响的关联路径必须重查。没有检查的项不能填已验证，保留缺口。
+- 每人都交 summary、complete、coverage、findings。角色未完成独立检查时写 complete=false 和 gap，说明无法检查的内容。按 panel.scope 的 R（已登记需求）、D（确认决定）、P（非空规划行）、M（测试矩阵行）、C（累计变更文件）逐个映射可定位的依据或不适用原因。全组合计覆盖所有编号，每人至少一项。聚焦复审中仅 panel.planning.carry 的未变 P 项可以沿用上次证据，受影响的关联路径必须重查。没有检查的项不能填已验证，保留缺口。
 - 初审发现保留原 key 和完整字段。旧项仍存在加 id，如 F1。消失或降为建议必须用 withdrawn 按初审 key 写反证。已解决旧项用 resolved 按 F 编号逐个写验证依据。
 - CR5 复核时若发现新增网页影响或仍有疑问，在 final 成员中补交 browserImpact。已要求的 playwright 不可撤销。按最新 panel.targets 为每种适用入口提交 runs，网页用 kind=playwright。每条写实际入口、预期、结果和证据文件名。由评审者或主会话按原始输出将证据保存到任务目录下 panel.folder 中，文件名仅用英数字、下划线、连字符加 txt、log、md、json、png 或 jpg 扩展名。文件不得为空。运行不了时提供缺口和已完成的 runs。其他角色无需 runs。
 
@@ -48,8 +48,10 @@ CR5 的 first 成员对象另须包含独立判断，例如 `"browserImpact":{"d
 
 代码复核时 CR4 与 CR5 各自在 final 成员对象加 checks，对 panel.verificationItems 逐个独立报告。CR4 运行测试并说明断言能否识别错误，CR5 对目标入口实测，pass 的 run 引用本人本轮 runs 中对应 kind 的证据文件名，不能只跑同类入口的其他场景。
 
+CR4 已完成全部检查，证实某项断言不足时，角色填 complete=true，该 V 项单独填 result=gap 和 evidence，不把同一原因再记为角色缺口。明确要求交付的测试若有实质遗漏，仍按分级提交发现。缺少运行条件导致检查未完成时须保留角色缺口和受影响的待验项。
+
 ```json
-{"checks":{"V1":{"result":"pass","evidence":"独立运行断言","test":"node --test retry.test.mjs","assertion":"余额 15 且流水一条，另一账户不变","actual":"两项断言通过","exitCode":0}}}
+{"checks":{"V1":{"result":"pass","evidence":"独立运行重试测试，直接读取余额和流水","test":"node --test retry.test.mjs","assertion":"重试若重复入账，余额 15 和流水一条均会失败，另断言另一账户仍为 30","actual":"余额 15，流水一条，另一账户 30","exitCode":0}}}
 ```
 
 CR5 示例。新评审逐个 V 使用单独文件，item 为编号，trigger 与 expected 原样取自该 V，actual 写出实测值并检查不变量。进程有退出码时记录整数，否则显式填 null。
@@ -58,7 +60,7 @@ CR5 示例。新评审逐个 V 使用单独文件，item 为编号，trigger 与
 {"checks":{"V1":{"result":"pass","evidence":"实际发出两次请求后查询","run":"retry.txt"}},"runs":[{"item":"V1","kind":"api","entry":"本地 POST /deposits 两次，GET /ledger","trigger":"同一单号存入 5 后重试","expected":"余额 15，流水一条","actual":"余额 15，流水一条，另一账户仍为 30","exitCode":null,"evidence":"retry.txt"}]}
 ```
 
-CR4 无需 run。失败写 result=fail、evidence 和 key，必须对应本人阻塞发现。无法验证写 result=gap 和具体原因。需求确实取消场景时，两位独立写 result=retired、evidence 和同一 ref，引用移交之后新增的需求 R 或决定 D。未达成一致按缺口处理。旧网页问题、用户明确指定入口及其他必测项不因移交项取消而免测。
+CR4 无需 run。失败写 result=fail、evidence 和 key，必须对应本人阻塞发现。无法验证写 result=gap 和具体原因，例如 `{"result":"gap","evidence":"只断言返回成功，漏写数据也会通过"}`。需求确实取消场景时，两位独立写 result=retired、evidence 和同一 ref，引用移交之后新增的需求 R 或决定 D。未达成一致按缺口处理。旧网页问题、用户明确指定入口及其他必测项不因移交项取消而免测。
 
 ## reconcile 与仲裁
 
