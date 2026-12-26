@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import {root,expected} from './skills.mjs';
 import {sandbox,issue,report} from './fixture.mjs';
+import {decisionSummary} from '../.agents/kn/scripts/guidance.mjs';
 import {authorize,menu} from '../.agents/kn/scripts/rules.mjs';
 
 const manualPath=path.join(root,'.agents','kn','用户手册.md');
@@ -13,6 +14,23 @@ const rows=tag=>manual.split('<!-- '+tag+' -->\n')[1].split('\n\n')[0].split('\n
 const args=Object.fromEntries(rows('命令表').map(([cmd,argument])=>[cmd,argument==='—'?'':argument]));
 const states=rows('状态表');
 const unbound=['idle','paused'];
+test('手册三种首屏示例与指定评审状态、原因和推荐一致',()=>{
+  const samples=manual.split('### 评审结束后怎样定位问题')[1].split('| 顺序 |')[0]
+    .match(/^> \*\*.*(?:\n>.*)*/gm).map(s=>s.replace(/^> ?/gm,''));
+  const inputs=[
+    ['plan-advice','plan',[{phase:'plan',level:'P3'},{phase:'plan',level:'P3'}],[]],
+    ['code-blocked','code',[{id:'F1',phase:'code',level:'P1',title:'保存写错工作区'},
+      {id:'F3',phase:'code',level:'P2'}],[]],
+    ['code-incomplete','review-code',[],['缺少实际入口验证 playwright']]
+  ];
+  assert.equal(samples.length,inputs.length);
+  for(const [i,[state,cmd,issues,gaps]] of inputs.entries()){
+    const next=[{command:'$kn-'+cmd,argument:'[补充]',recommended:true}];
+    const actual=decisionSummary({state,issues,next,lastReview:{newIssues:['F1','F3'],gaps}});
+    assert.equal(actual.markdown,samples[i]);
+  }
+});
+
 function checkMenu(state,next) {
   const row=states.find(r=>r[0]===state);
   assert.ok(row,state);
@@ -30,7 +48,7 @@ test('手册目录、章节、相对链接和场景标记可用',()=>{
   const anchors=headings.map(m=>m[1]+'-'+m[2]);
   for(const id of anchors)assert.ok(manual.includes('](#'+id+')'),id);
   for(const [,link] of manual.matchAll(/\]\(#([^)]+)\)/g))assert.ok(anchors.includes(link),link);
-  for(const rel of ['README.md','CONTRIBUTING.md','AGENTS.md','validation/README.md','validation/验收报告.md']) {
+  for(const rel of ['README.md','CONTRIBUTING.md','AGENTS.md','产品设计原则与演进路线.md','validation/README.md','validation/验收报告.md']) {
     const md=fs.readFileSync(path.join(root,rel),'utf8');
     for(const [,target,anchor] of md.matchAll(/\]\(([^)\s#]+)(?:#([^)]*))?\)/g)) {
       if(target.includes('://'))continue;

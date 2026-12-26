@@ -99,3 +99,100 @@ export function nextCommands(task,{active=task,inspection={},paused=false,hasTas
     ...item,description:describe(item.command.slice(commandPrefix.length),task,{active,inspection,hasTasks})
   }));
 }
+
+// 摘要最多列三个编号。只摘录首要问题的单行短标题，不展开日志、命令或 Markdown。
+function blockerSummary(blockers,added){
+  const top=blockers.toSorted((a,b)=>a.level.localeCompare(b.level)||Number(a.id.slice(1))-Number(b.id.slice(1))).slice(0,3);
+  const title=top[0].title;
+  const showTitle=typeof title==='string' && /^[\p{L}\p{N} ，。·-]{1,28}$/u.test(title) && !/[FV]\d+/.test(title);
+  const ids=items=>items.map(i=>i===top[0] && showTitle?i.id+'「'+title+'」':i.id).join('、');
+  const groups=added?[
+    ['本轮新增',top.filter(i=>added.includes(i.id))],
+    ['历史未决',top.filter(i=>!added.includes(i.id))]
+  ].filter(([,items])=>items.length).map(([label,items])=>label+' '+ids(items)).join('，'):ids(top);
+  return blockers.length+' 项阻塞（'+groups+(blockers.length>3?' 等':'')+'）';
+}
+
+function gapSummary(gaps,includeId){
+  const prefix=gap=>includeId?gap.split(' ')[0]+' ':'';
+  const before=gaps.find(g=>/^V\d+ 缺少修复前/.test(g));
+  const browser=gaps.some(g=>g==='缺少实际入口验证 playwright'||g==='缺少 Playwright 实测');
+  const details=[];
+  if(before)details.push(prefix(before)+'缺少修复前证据');
+  if(browser)details.push('缺少 Playwright 实测');
+  if(!details.length){
+    const v=gaps.find(g=>/^V\d+ 未完成独立核实/.test(g));
+    if(v)details.push(prefix(v)+'待独立核实');
+  }
+  return gaps.length+' 项缺口'+(details.length?'（'+details.join('，')+'）':'');
+}
+
+function reviewDecision(r,command){
+  const plan=r.state.startsWith('plan-');
+  const phase=plan?'plan':'code';
+  const name=plan?'规划':'代码';
+  const last=r.lastReview??{};
+  const issues=r.issues??[];
+  const blockers=issues.filter(i=>i.level!=='P3' && (!plan || i.phase==='plan'));
+  const suggestions=issues.filter(i=>i.level==='P3' && i.phase===phase);
+  const gaps=last.gaps??[];
+  const reasons=[];
+  if(r.autoPlan?.existing)reasons.push('复用上次结论，本次没有重新评审');
+  if(r.autoPlan?.reason==='limit')reasons.push('已达 '+r.autoPlan.reviews+' 次自动评审上限');
+  if(blockers.length)reasons.push(blockerSummary(blockers,last.newIssues));
+  if(last.unavailable)reasons.push('独立评审不可用');
+  if(gaps.length)reasons.push(gapSummary(gaps,blockers.length<3));
+  if(suggestions.length)reasons.push(suggestions.length+' 项非阻塞建议');
+  if(plan){
+    const pending=activeItems(r).filter(v=>v.status==='pending').length;
+    if(pending)reasons.push(pending+' 项交给实现验证');
+    if(issues.some(i=>i.phase==='code' && i.level!=='P3'))reasons.push('历史代码阻塞仍须复核');
+  }else if(issues.some(i=>i.phase==='plan' && i.level==='P3'))reasons.push('保留历史规划建议');
+  const reason=reasons.length?reasons.join('，')+'。':
+    r.state.endsWith('-pass')?'本次评审无阻塞或验证缺口。':'旧记录缺少评审明细，请核对原报告。';
+  const stop=plan?'不能进入实现':'不能归档';
+  if(r.state.endsWith('-blocked')){
+    const fix=plan?'先修订阻塞项':'先修复阻塞问题';
+    return ['🔴 '+name+'评审未通过，暂时'+stop,reason,fix+(gaps.length?'，复评时一并补齐缺口。':'，再复核。')];
+  }
+  if(r.state.endsWith('-incomplete')){
+    const action=last.unavailable?'恢复独立评审条件后重新评审。':
+      gaps.some(g=>g.includes('playwright')||g.includes('Playwright'))?'确认浏览器可用后重新评审。':'补齐缺口后重新评审。';
+    return ['🟠 '+name+'评审未完成，暂时'+stop,reason,action];
+  }
+  const advice=r.state.endsWith('-advice');
+  const title=(advice?'🟡 ':'🟢 ')+name+'评审通过，'+(plan?'可以进入实现':'可以归档');
+  if(plan)return [title,reason,command==='plan'?'建议先完善规划，也可以直接实现。':'按当前规划开始实现。'];
+  return [title,reason,command==='code'?'建议先改进实现，也可以直接归档。':'归档交付记录并解除绑定。'];
+}
+
+function currentDecision(r,command){
+  if(!r.operation && r.state==='idle')return ['当前会话未绑定任务',r.tasks?.length?'有 '+r.tasks.length+' 个未结束的任务。':'没有未结束的任务。',
+    command==='resume'?'选择原任务恢复。':'提供需求，创建独立任务。'];
+  if(r.operation){
+    if(r.pendingQuestion)return ['有待答问题','当前操作正在等待你的选择。','直接回复编号或文字即可，无需重发命令。'];
+    return ['有待恢复的操作',r.planChanged?'规划已在外部变更。':'上一步尚未完成。','先恢复检查点，核对进度。'];
+  }
+  if(r.planChanged || r.state==='plan-changed')return ['规划发生外部变更','原有规划依据已变化。','提供明确依据，重新规划。'];
+  if(r.evidenceChanged || r.external){
+    const reason=[r.evidenceChanged && '评审证据已失效',r.external && '工作区有外部变化'].filter(Boolean).join('，');
+    return ['需要重新核实',reason+'。',r.external?'先确认变更归属，再按当前阶段继续。':'重新评审当前实现。'];
+  }
+  if(r.state==='exploring')return ['探索尚未完成','当前没有可直接移交的完整需求。','继续澄清当前主题。'];
+  if(r.state==='explore-ready')return ['探索结果可以移交','已有确认的需求等待规划。','按已确认的内容制定规划。'];
+  if(r.state==='planned')return ['规划已完成，待评审','当前版本尚未通过规划评审。','建议先独立评审，也可以直接实现。'];
+  if(r.state==='coded')return ['实现已完成，待评审','当前版本尚未通过代码评审。','复核累计变更和实际效果。'];
+  const [title,reason,action]=reviewDecision(r,command);
+  const note=r.exploration?.active?'探索尚无新增确认项，沿用原评审结论。':'';
+  return [title,note+reason,action];
+}
+
+// 实时摘要只读最终菜单，不写入历史报告，也不为建议另建一套状态路由。
+export function decisionSummary(r){
+  const {command,argument}=r.next.find(item=>item.recommended);
+  const [conclusion,reason,action]=currentDecision(r,command.slice(commandPrefix.length));
+  const input=command+(argument?.startsWith('<')?' '+argument:'');
+  const label=r.pendingQuestion?'如需恢复':'推荐执行';
+  const markdown='**'+conclusion+'**\n\n'+reason+action+'\n\n⭐ '+label+' `'+input+'`';
+  return {conclusion,reason,action,command,markdown};
+}

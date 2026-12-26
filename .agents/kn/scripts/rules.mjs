@@ -80,6 +80,7 @@ export function review(t,phase,data,agents) {
   const relevant = i => i.status !== 'closed' &&
     (i.phase === phase || (phase === 'code' && i.level !== 'P3'));
   const previous = t.issues.filter(relevant);
+  const newIssues = [];
   const seen = new Set();
   for (const f of r.findings) {
     check(/^P[0-3]$/.test(f.level) && ['location','evidence','impact','fix'].every(k => hasText(f[k])),
@@ -89,6 +90,7 @@ export function review(t,phase,data,agents) {
     if (!item) {
       item = { id: 'F' + (t.issues.length + 1), phase };
       t.issues.push(item);
+      newIssues.push(item.id);
     }
     seen.add(item.id);
     if (item.phase !== phase) item.origin = item.phase;
@@ -124,7 +126,7 @@ export function review(t,phase,data,agents) {
   const outcome = open.some(i => i.level !== 'P3') ? 'blocked' :
     gaps.length ? 'incomplete' : open.length ? 'advice' : 'pass';
   t.state = phase + '-' + outcome;
-  t.reviews.push({agents, outcome, phase, gaps, round:t.round, plan:t.plan, code:t.code,
+  t.reviews.push({agents, outcome, phase, gaps, newIssues, round:t.round, plan:t.plan, code:t.code,
     ...(r.browserImpact?{browserImpact:r.browserImpact,targets:r.targets}:{})});
 }
 

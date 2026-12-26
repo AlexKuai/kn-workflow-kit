@@ -40,6 +40,9 @@ test('插件带有本地清单、十条命令、协议、许可和插件版手�
       if(!target.includes('://'))assert.ok(files[path.posix.join(path.posix.dirname(file),target)],file+' '+target);
     }
   }
+  assert.match(files['kn/用户手册.md'],/⭐ 推荐执行 .\$kn:plan/);
+  assert.match(files['kn/workflows/protocol.md'],/decisionSummary\.markdown/);
+  assert.doesNotMatch(JSON.stringify(files),/产品设计原则与演进路线/);
   assert.ok(files['kn/LICENSE']);
   assert.equal(Object.keys(files).filter(f=>f.endsWith('.txt')).length,4);
 });
@@ -279,6 +282,8 @@ test('工作区隔离，旧任务能由插件接续，缓存不写入工作资�
   assert.match(ready.reviewMarkdown,/阻塞问题（0）\n\n无[\s\S]*F1.*已解决.*满足精度/);
   assert.equal(s.ok('auto-plan').reviewMarkdown,ready.reviewMarkdown);
   assert.equal(ready.next[0].command,'$kn:code');
+  assert.equal(ready.decisionSummary.command,'$kn:code');
+  assert.match(ready.decisionSummary.markdown,/\$kn:code/);
   assert.match(ready.next.find(x=>x.command==='$kn:auto-plan').description,/无补充时复用.*v2/);
   assert.match(ready.next.find(x=>x.command==='$kn:plan').description,/第 1 轮.*v3/);
   assert.equal(ready.autoPlan.reviews,2);
@@ -287,6 +292,8 @@ test('工作区隔离，旧任务能由插件接续，缓存不写入工作资�
   s.ok('review-code');
   const reviewed=s.finish(report());
   assert.equal(reviewed.next[0].command,'$kn:done');
+  assert.equal(reviewed.decisionSummary.command,'$kn:done');
+  assert.deepEqual(s.ok('status').decisionSummary,reviewed.decisionSummary);
   assert.match(reviewed.reviewMarkdown,/非阻塞建议（0）\n\n无[\s\S]*实际效果验证/);
   s.ok('done');
   assert.equal(fs.existsSync(s.at('.agents')),false);

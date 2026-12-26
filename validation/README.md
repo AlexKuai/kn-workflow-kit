@@ -54,7 +54,7 @@ CI 在 Ubuntu、Node.js 24 上单独执行覆盖率门禁，在 GitHub Actions �
 | `node --test validation/convergence.test.mjs` | 规划基线与范围、历史关联、复审停滞、移交与重验、独立测试矩阵、恢复与旧契约 |
 | `node --test validation/browser.test.mjs` | 双方判断、缺失依据、间接影响、累计改动与撤销、网页旧项、换人及升级恢复 |
 | `node --test validation/panel.test.mjs` | 固定角色、两阶段提交、独立身份、证据、冲突仲裁、失联恢复、旧报告兼容与问答分发 |
-| `node --test validation/review-output.test.mjs` | 规划及代码评审的固定章节、问题分类和字段、归档正文、复用、移交和恢复缺口 |
+| `node --test validation/review-output.test.mjs` | 首屏摘要与状态查询、首次规划中断、评审固定章节、问题分类、静态归档、复用、移交和恢复缺口 |
 | `node --test validation/questions.test.mjs` | 模拟宿主工具可用性，核对同步优先、异步和文字提示、待答拦截、原答保存、状态查询及中断恢复 |
 | `node --test validation/npm.test.mjs` | 空缓存、禁用脚本、隔离全局目录，检查 npm 包清单、资源一致性、命令冲突和 README |
 | `node --test validation/version.test.mjs` | 无 Git 仓库的源码打包、只读版本查询、重复构建、升版规则及分发差异检测 |

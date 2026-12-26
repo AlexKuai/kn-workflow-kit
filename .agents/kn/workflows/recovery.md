@@ -2,7 +2,7 @@
 
 未绑定时，status 和 resume 都按脚本返回的最近更新时间倒序列出未结束任务。每项显示完整 ID、需求标题、当前阶段、最近更新时间及暂停、中断或占用情况。旧编号沿用原有标题。选择时将编号选项映射到完整 ID，不用短名模糊匹配，不重命名旧目录。
 
-- status 只读。未绑定时列出可恢复任务和其 ID、最近进度、绑定情况。已绑定时读取当前 operation 的 notes、draft 及最新产物。若有 pendingQuestion，原样展示其 text 及文字回答方式，不另发卡或代答。
+- status 只读。用户主动执行状态查询时，先原样展示 decisionSummary.markdown，再列完整状态、推理配置和菜单。待答时提示用户直接回复原问题，无需先恢复。不得用历史通过结论覆盖当前缺口。未绑定时列出可恢复任务和其 ID、最近进度、绑定情况。已绑定时读取当前 operation 的 notes、draft 及最新产物。若有 pendingQuestion，原样展示其 text 及文字回答方式，不另发卡或代答。
 - pause 先停下本次启动的可停止操作并保存检查点。执行 `CLI pause "可选说明"`，不删除文件或归档。立即解除绑定，后续 explore、plan 或 auto-plan 创建新任务。
 - resume 已绑定且有中断时执行 `CLI resume`。未绑定且未指定 ID 时用卡片选择未结束任务，若过多按最近更新时间分组，也接受输入 ID。执行 `CLI resume <ID>`。原任务仍有绑定时，确认旧会话停止和用户同意接管后，执行 `CLI resume <ID> --takeover <最新 revision>`，不可自动抢占。旧操作编号将失效。
 - done 仅在白名单允许时执行 `CLI done`。检查 summary.md，输出交付内容和未采纳建议。任务只读归档，不自动提交或清理工作区。后续 explore、plan 或 auto-plan 自动新建。
