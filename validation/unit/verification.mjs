@@ -114,6 +114,27 @@ test('归档只能复用与最新代码和核实轮次一致的实测证据',()=
 const caseA={key:'重试',target:'api',initial:'余额 10',trigger:'一笔重试两次',expected:'余额 15',
   unchanged:'B 不变',risk:'重复入账',refs:['R1']};
 const before={method:'review',entry:'POST 两次',actual:'余额 20',exitCode:null};
+
+test('[证据] 已定位根因和本次通过都不能替代修复前的真实观察',()=>{
+  const t=task('coded');
+  t.code=1;
+  const v=trackRegression(t,{id:'F1',rootKey:'重试',trigger:caseA.trigger,regression:caseA});
+  implementation(t,{verification:{V1:'未复现，依据重复写路径和接口约定最小修复。重试通过'}});
+  assert.equal(v.before,undefined);
+  const p={verificationItems:[structuredClone(v)],quality:true};
+  const reports=[
+    {role:'CR4',complete:true,checks:{V1:{result:'pass',test:'node --test',evidence:'独立执行',
+      assertion:'重复写入将使余额变为 20，断言 15 会失败',actual:'余额 15',exitCode:0}}},
+    {role:'CR5',complete:true,checks:{V1:{result:'pass',run:'api.txt',evidence:'两次重试后查余额'}},
+      runs:[{kind:'api',item:'V1',trigger:caseA.trigger,expected:caseA.expected,actual:'余额 15',exitCode:null,evidence:'api.txt'}]}
+  ];
+  for(const row of reports)validateChecks(p,row);
+  const gaps=[];
+  verifyItems(t,p,reports,gaps);
+  assert.ok(gaps.includes('V1 缺少修复前真实失败证据'));
+  assert.equal(v.status,'pending');
+  assert.throws(()=>checkArchive(t),/不能归档/);
+});
 test('[关键行为] 规划只更新同一行为，引用必须存在，修订不静默删除历史',()=>{
   const t=task();
   t.decisions.push('只允许一次');

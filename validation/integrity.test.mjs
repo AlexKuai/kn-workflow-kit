@@ -44,7 +44,7 @@ test('运行配置、MIT 许可证和第三方移植来源齐全',()=>{
   const license = read(path.join(root,'LICENSE'));
   assert.equal(read(path.join(kn,'LICENSE')),license);
   const sources = JSON.parse(read(path.join(kn,'licenses','sources.json')));
-  assert.deepEqual(Object.keys(sources).sort(),['compound-engineering-plugin','gsd-core','gstack','superpowers']);
+  assert.deepEqual(Object.keys(sources).sort(),['compound-engineering-plugin','gsd-core','gstack','mattpocock-skills','superpowers']);
   const canonical = license.slice(license.indexOf('Permission is hereby granted')).trim();
   assert.match(canonical,/THE SOFTWARE IS PROVIDED "AS IS"/);
   for (const [name,ref] of Object.entries(sources)) {

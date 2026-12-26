@@ -44,7 +44,10 @@ test('插件带有本地清单、十条命令、协议、许可和插件版手�
   assert.match(files['kn/workflows/protocol.md'],/decisionSummary\.markdown/);
   assert.doesNotMatch(JSON.stringify(files),/产品设计原则与演进路线/);
   assert.ok(files['kn/LICENSE']);
-  assert.equal(Object.keys(files).filter(f=>f.endsWith('.txt')).length,4);
+  assert.deepEqual(Object.keys(files).filter(f=>f.endsWith('.txt')).sort(),[
+    'kn/licenses/compound-engineering-plugin.txt','kn/licenses/gsd-core.txt','kn/licenses/gstack.txt',
+    'kn/licenses/mattpocock-skills.txt','kn/licenses/superpowers.txt'
+  ]);
 });
 
 test('离线单文件可复现，损坏的资源在写入前拒绝',ctx=>{

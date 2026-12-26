@@ -53,6 +53,7 @@
     "quality": {
       "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "files": [
+        "skills/systematic-debugging/SKILL.md",
         "skills/verification-before-completion/SKILL.md",
         "skills/test-driven-development/SKILL.md"
       ],
@@ -82,6 +83,38 @@
       "workflows/explore.md",
       "workflows/explore-checks.md"
     ],
+    "reuseNotes": "licenses/复用对照.md"
+  },
+  "mattpocock-skills": {
+    "repository": "https://github.com/mattpocock/skills",
+    "commit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
+    "files": [
+      "skills/engineering/diagnosing-bugs/SKILL.md",
+      "skills/engineering/tdd/SKILL.md",
+      "skills/engineering/codebase-design/SKILL.md"
+    ],
+    "adaptedInto": [
+      "workflows/plan.md",
+      "workflows/code.md",
+      "reviewers/plan.md",
+      "reviewers/code.md",
+      "templates/panel.md"
+    ],
+    "quality": {
+      "commit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
+      "files": [
+        "skills/engineering/diagnosing-bugs/SKILL.md",
+        "skills/engineering/tdd/SKILL.md",
+        "skills/engineering/codebase-design/SKILL.md"
+      ],
+      "adaptedInto": [
+        "workflows/plan.md",
+        "workflows/code.md",
+        "reviewers/plan.md",
+        "reviewers/code.md",
+        "templates/panel.md"
+      ]
+    },
     "reuseNotes": "licenses/复用对照.md"
   },
   "gsd-core": {

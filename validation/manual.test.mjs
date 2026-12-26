@@ -48,7 +48,7 @@ test('手册目录、章节、相对链接和场景标记可用',()=>{
   const anchors=headings.map(m=>m[1]+'-'+m[2]);
   for(const id of anchors)assert.ok(manual.includes('](#'+id+')'),id);
   for(const [,link] of manual.matchAll(/\]\(#([^)]+)\)/g))assert.ok(anchors.includes(link),link);
-  for(const rel of ['README.md','CONTRIBUTING.md','AGENTS.md','产品设计原则与演进路线.md','validation/README.md','validation/验收报告.md']) {
+  for(const rel of ['README.md','CONTRIBUTING.md','AGENTS.md','产品设计原则与演进路线.md','参考技能能力对照.md','validation/README.md','validation/验收报告.md']) {
     const md=fs.readFileSync(path.join(root,rel),'utf8');
     for(const [,target,anchor] of md.matchAll(/\]\(([^)\s#]+)(?:#([^)]*))?\)/g)) {
       if(target.includes('://'))continue;
