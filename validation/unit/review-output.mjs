@@ -87,3 +87,18 @@ test('已验证的入口逐项展示证据，旧版没有新增字段也能重�
   assert.match(archive,/\[实测证据 run.txt\]\(\.\.\/evidence\/run.txt\)/);
   assert.doesNotMatch(archive,/补充分析|undefined/);
 });
+
+test('[回执] 关键行为和高影响回归给出来源、保护对象、修复前证据和余项',()=>{
+  const result={...last,phase:'code',code:3};
+  const items=[{id:'V1',critical:true,risk:'误写',refs:['R1'],initial:'A=12',unchanged:'A',status:'pending'},
+    {id:'V2',regression:true,source:'F1',status:'verified',before:{method:'review',code:1,actual:'A=37',file:{path:'evidence/old.json'}}},
+    {id:'V3',regression:true,source:'F2',status:'pending'}];
+  const f={...issue('F1','P1'),basis:'R1',mechanism:'写错记录',item:'V2'};
+  const r={quality:true,roles:[],members:{},old:[],findings:[f],verificationItems:items};
+  const md=renderReview(r,result,items);
+  for(const field of ['回归已验证 | 1/2','待核实 V1、V3','保持 A','风险 误写','修复前 v1','A=37','缺少真实失败证据','错误机制','回归验证'])
+    assert.ok(md.includes(field),field);
+  const runtime={main:{display:{}},reviewers:[]};
+  assert.match(renderArchive(md,{review:r,runtime},result,'无','KN-示例'),/V2 修复前失败证据.*evidence\/old.json/);
+  assert.match(renderReview({...review,quality:true},last,items),/随规划交给实现/);
+});

@@ -6,7 +6,7 @@ import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from './
 import {recordConvergence} from './convergence.mjs';
 import {renderReview,renderArchive} from './review-output.mjs';
 import {renderCoverage} from './explore-output.mjs';
-import {implementation,checkArchive} from './verification.mjs';
+import {implementation,checkArchive,planChecks,verificationSummary} from './verification.mjs';
 import { startPanel, panelStep, aggregate } from './panel.mjs';
 import {receipt} from './runtime.mjs';
 import { randomUUID } from 'node:crypto';
@@ -27,8 +27,9 @@ const phases = ['plan','code','review-plan','review-code','explore'];
 function openOperation(t, action, text, snap, previous) {
   const id = randomUUID();
   const prefix = 'checkpoints/' + id + '/';
-  t.op = {id,action,input:text,started:now(),base:snap.digest,
+  t.op = {id,action,quality:previous?previous.quality:true,input:text,started:now(),base:snap.digest,
     draft:prefix+'draft.md', payload:prefix+'result.json', notes:[], web:t.web || snap.web};
+  if(action==='plan' && text)t.op.requirementRef='R'+(t.requirements.length+1);
   if(action==='explore')t.op.coverageRequired=!previous || previous.coverageRequired===true;
   fs.mkdirSync(safePath(dirOf(t),prefix),{recursive:true,mode:0o700});
   fs.mkdirSync(safePath(dirOf(t),'evidence',id),{recursive:true,mode:0o700});
@@ -91,10 +92,14 @@ function start(t,action,text) {
   const env = inspect(t);
   if (env.planChanged) check(planning && hasText(text),'规划文件发生外部变化，请明确依据并重新规划');
   const snap = env.current;
+  if((env.evidenceChanged || env.drift) && !env.planChanged && !t.op){
+    const active=view(t,env);
+    t.state=active.state;
+    t.verificationItems=active.verificationItems;
+  }
   if (env.drift) {
     check(process.env.KN_ACCEPT_CHANGES === snap.digest,'发现工作区变化，确认归属后携带当前 fingerprint 重试');
     if(action!=='explore')t.decisions.push('工作区变更已确认 ' + now() + ' ' + JSON.stringify(env.external.map(x=>x.path)));
-    if (!env.planChanged) t.state = view(t,env).state;
     setHead(t,snap);
   }
   if(planning)text=planningInput(t,text);
@@ -195,10 +200,11 @@ function finish(t) {
       check(hasText(data.testMatrix),'testMatrix 必须是非空 Markdown');
       matrix={path:'plans/v'+target.plan+'.tests.md',hash:hash(data.testMatrix)};
     }
-    if (op.input) t.requirements.push('## R' + target.round + ' / v' + target.plan + '\n\n' + op.input);
+    if (op.input) t.requirements.push('## R' + (t.requirements.length+1) + ' / v' + target.plan + '\n\n' + op.input);
     if (['coded','code-incomplete'].includes(t.state)) t.history.push({at:now(),event:'code-review-not-passed',round:t.round});
     revise(t,'plan',data);
     Object.assign(t,target);
+    if(op.quality)body+=planChecks(t,data.critical);
     name = 'plans/v'+t.plan+'.md';
     // A new plan may legitimately supersede an earlier one. Code issues remain open.
   } else if (action === 'code') {
@@ -220,6 +226,14 @@ function finish(t) {
   if(matrix)write(file(matrix.path),data.testMatrix);
   write(file(name),body);
   write(file(name+'.json'),data);
+  if(action==='review-code' && op.quality && ['code-pass','code-advice'].includes(t.state)){
+    const {members}=data.review;
+    t.reviews.at(-1).proofs=[
+      {path:name,hash:hash(body)},{path:name+'.json',hash:hash(fs.readFileSync(file(name+'.json')))},
+      ...Object.values(members).flatMap(m=>[m.first,m.final,...(m.proofs??[])]),
+      ...(t.verificationItems??[]).filter(v=>v.regression && v.status==='verified').map(v=>v.before.file)
+    ];
+  }
   if(data.review?.planning && action==='review-plan'){
     Object.assign(t.reviews.at(-1),{report:name,coverageHash:hash(fs.readFileSync(file(name+'.json')))});
   }
@@ -247,10 +261,12 @@ function stop(t,action) {
     check(!info.drift && !info.planChanged && !t.issues.some(i=>i.level !== 'P3' && i.status !== 'closed'),
       '工作区已变化或仍有阻塞问题，请重新验证');
     const suggestions = t.issues.filter(i=>i.level==='P3' && i.status !== 'closed');
+    const counts=verificationSummary(t.verificationItems);
     const summary = ['# '+t.title,'任务 '+t.id+'，共 '+t.round+' 轮',
+      '关键行为 '+counts.critical+'，回归 '+counts.regression+'，保留建议 '+suggestions.length+' 项。',
       '## 交付记录',...t.artifacts.map(a=>'- ['+a.path+']('+a.path+')'),
       '## 保留建议',...suggestions.map(i=>'- '+i.id+' '+i.location+' '+i.fix),
-      ...(t.verificationItems?.length?['## 验证移交',...t.verificationItems.map(v=>'- '+v.id+' '+v.status+' '+v.expected)]:[]),
+      ...(t.verificationItems?.length?['## 验证移交',...t.verificationItems.map(v=>'- '+v.id+' '+v.status+' '+v.expected+(v.unchanged?'，保持 '+v.unchanged:'')+' · '+v.source+' · '+(v.proof?.CR5?.run??'无实测文件'))]:[]),
       '## 累计变更',...info.changes.map(c=>'- '+c.kind+' '+c.path)];
     write(safePath(dirOf(t),'summary.md'),summary.join('\n\n')+'\n');
     t.state = 'done';
@@ -262,6 +278,7 @@ function stop(t,action) {
   t.owner = null;
   save(t,action,{input});
   return result(null,{released:t.id,outcome:action,round:t.round,plan:t.plan,code:t.code,
+    verificationSummary:verificationSummary(t.verificationItems),
     outstanding:t.issues.filter(i=>i.status!=='closed')});
 }
 

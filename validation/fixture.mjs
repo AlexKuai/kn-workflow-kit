@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 
 const source=fileURLToPath(new URL('../.agents',import.meta.url));
-const issue=(level='P3')=>({level,requiredProperty:'必须保留完整精度',refs:['R1'],trigger:'可达输入',beforeCode:'存在互斥要求，需先确定语义',location:'a.js:1',evidence:'actual',impact:'effect',fix:'suggested change'});
+const issue=(level='P3')=>({level,basis:'原始输入精度',mechanism:'提前舍入',highImpact:false,requiredProperty:'必须保留完整精度',refs:['R1'],trigger:'可达输入',beforeCode:'存在互斥要求，需先确定语义',location:'a.js:1',evidence:'actual',impact:'effect',fix:'suggested change'});
 const main={model:'test',effort:'high',source:'fixture'};
 function report(findings=[],other={}) {
   return {agent:randomUUID(),independent:true,coverage:'task',complete:true,findings,...other};
@@ -84,14 +84,19 @@ function sandbox(ctx,plugin){
     let error=send('register',{main,targets:[entry],browserImpact,members:ids.map(id=>({...id,
       independent:review.independent,runtime:extra.runtime?.reviewer??main}))});
     if(error)return error;
-    const findings=review.findings.map((f,i)=>({...f,key:'root'+i}));
+    const findings=review.findings.map((f,i)=>({...f,key:f.key??'root'+i,
+      ...(op.action==='review-code' && ['P0','P1'].includes(f.level) && !f.regression?
+        {regression:{target:entry,initial:'余额为零',expected:'保留精度',unchanged:'其余记录不变',
+          failure:{method:'review',entry:'输入 0.05',actual:'输出 0',exitCode:0}}}:{})}));
     const first=ids.map((id,i)=>({...id,summary:'独立检查',browserImpact:id.role==='CR5'?browserImpact:undefined,findings:i?[]:findings.map(({id,...f})=>f)}));
     error=send('first',{members:first});
     if(error)return error;
     const runs=[];
     if(entry==='cli'||(review.browser?.tool==='playwright' && review.browser.ran===true && review.browser.evidence?.trim())){
       fs.writeFileSync(path.join(dir,op.panel.folder,'run.txt'),review.browser?.evidence||'test');
-      runs.push({kind:entry,entry:'fixture',expected:'result',actual:'result',evidence:'run.txt'});
+      const item=op.panel.verificationItems?.find(v=>v.target===entry);
+      runs.push({kind:entry,entry:'fixture',expected:item?.expected??'result',actual:'result',evidence:'run.txt',
+        item:item?.id,trigger:item?.trigger,exitCode:0});
     }
     const coverage=Object.fromEntries(Object.keys(op.panel.scope).map(k=>[k,'checked']));
     error=send('final',{members:first.map((row,i)=>({...row,complete:review.complete,gap:review.gap,coverage,
@@ -107,7 +112,7 @@ function sandbox(ctx,plugin){
         return error;
       }
     }
-    const data={runtime:{main},tests:'test',...extra};
+    const data={runtime:{main},tests:'test',...(op.action==='plan'?{critical:[]}:{}),...extra};
     fs.writeFileSync(path.join(dir,op.draft),'# complete');
     fs.writeFileSync(path.join(dir,op.payload),JSON.stringify(data));
     return (bad?fail:ok)('finish',op.id);

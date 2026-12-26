@@ -15,7 +15,7 @@ function setup(ctx){
   const write=(name,data)=>fs.writeFileSync(path.join(s.dir(),name),data);
   function end(op,data={},bad=false){
     write(op.draft,data.body??'报告');
-    write(op.payload,JSON.stringify({runtime:{main},...data}));
+    write(op.payload,JSON.stringify({runtime:{main},critical:[],...data}));
     return (bad?s.fail:s.ok)('finish',op.id);
   }
   function plan(body=planText,extra={}){
@@ -43,7 +43,8 @@ function setup(ctx){
     })),bad);
     const run=(kind='api')=>{
       write(initial.folder+'/'+kind+'.txt','真实入口返回');
-      return {kind,entry:'入口',expected:'成功',actual:'成功',evidence:kind+'.txt'};
+      const v=initial.verificationItems?.find(v=>v.target===kind);
+      return {kind,entry:'入口',item:v?.id,trigger:v?.trigger,expected:v?.expected??'成功',actual:'成功',exitCode:null,evidence:kind+'.txt'};
     };
     function finish(extras={},verdicts){
       final(extras);
@@ -56,7 +57,7 @@ function setup(ctx){
     return {initial,final,finish,run,resume:()=>op=s.ok('resume').operation};
   }
   plan();
-  return {...s,start,plan,implement:(verification,bad)=>end(s.ok('code').operation,{tests:'已执行',verification},bad)};
+  return {...s,start,plan,end,implement:(verification,bad,extra={})=>end(s.ok('code').operation,{tests:'已执行',verification,...extra},bad)};
 }
 
 test('首次全审，跨未评版本聚焦章节，保留删除和新增，补充重评与指定全审',ctx=>{
@@ -107,7 +108,7 @@ test('仅移交可进入实现，缺失记录、缺少逐项实测均不能归�
   s.finish(undefined,{verification:{V1:'已加入断线用例'}});
   const a=s.start('review-code');
   assert.equal(a.initial.verificationItems[0].trigger,transfer.trigger);
-  const check={result:'pass',evidence:'按断线状态核实'};
+  const check={result:'pass',evidence:'按断线状态核实',test:'断线',assertion:'能找到本地内容',actual:'通过',exitCode:0};
   const cr4={checks:{V1:check}};
   const api=a.run(),browser=a.run('playwright');
   a.final({CR5:{runs:[api],checks:{V1:{...check,run:api.evidence}}}},true);
@@ -340,7 +341,7 @@ test('范围或验证字段格式错误时不能绕过核实，移交判定及�
   assert.equal(p.verificationItems[0].review,1);
   s.implement({V1:'测试完成'});
   const c=s.start('review-code');
-  const checks={V1:{result:'pass',evidence:'核实',run:'playwright.txt'}};
+  const checks={V1:{result:'pass',evidence:'核实',test:'断线',assertion:'仍能搜索',actual:'通过',exitCode:0,run:'playwright.txt'}};
   const result=c.finish({CR4:{checks},CR5:{checks,runs:[c.run(),c.run('playwright')]}});
   const report=JSON.parse(fs.readFileSync(path.join(s.dir(),result.completed+'.json')));
   assert.equal(report.review.verificationItems[0].status,'verified');
@@ -384,4 +385,95 @@ test('代码块中的缩进变化不能被裁剪为空白而复用覆盖',ctx=>{
   const p=s.start().initial.planning;
   assert.ok(!p.carry.P5);
   assert.match(JSON.stringify(p.changes),/    commit/);
+});
+
+const saveCase={key:'save-back',refs:['R1'],initial:'A=12，B=25',target:'playwright',trigger:'选择 B 后退后保存 37',
+  expected:'B=37',unchanged:'A=12',risk:'跨区错写'};
+const oldWrite={method:'review',entry:'后退保存再读取 A、B',actual:'A=37，B=25',exitCode:null};
+const defect={...issue('P1'),key:'wrong-owner',title:'后退后写错工作区',trigger:saveCase.trigger,
+  basis:'R1 只改当前工作区',mechanism:'页面恢复时仍绑定 A',browser:true,
+  regression:{initial:saveCase.initial,expected:'B=37',unchanged:'A=12',target:'playwright',failure:oldWrite}};
+function replay(r,extras={}){
+  const run={...r.run('playwright'),item:'V1',trigger:saveCase.trigger,expected:'B=37',actual:'B=37，A 仍为 12',exitCode:null};
+  const pass={result:'pass',evidence:'核对了两个工作区'};
+  return {CR4:{checks:{V1:{...pass,test:'node --test owner',assertion:'只写 B',actual:'1 项通过',exitCode:0}}},
+    CR5:{runs:[r.run(),run],checks:{V1:{...pass,run:run.evidence}}},...extras};
+}
+test('规划直接创建关键行为，跳过两类评审仍移交，证据被改后禁止归档',ctx=>{
+  const s=setup(ctx);
+  const p=s.plan('按选择保存',{critical:[{...saveCase,refs:['R2']}]});
+  const req=fs.readFileSync(path.join(s.dir(),'requirements.md'),'utf8');
+  assert.match(req,/## R2 \/ v2/);
+  assert.equal(p.round,1);
+  assert.equal(p.verificationItems?.[0]?.id,'V1');
+  assert.match(fs.readFileSync(path.join(s.dir(),p.latestPlan),'utf8'),/A=12/);
+  s.implement({V1:'已检查两区'});
+  const q=s.plan('新增筛选');
+  assert.equal(q.verificationItems[0].unchanged,'A=12');
+  s.implement({V1:'复验'});
+  const r=s.start('review-code');
+  r.resume();
+  const wrong=replay(r);
+  wrong.CR5.runs[1].trigger='只打开首页';
+  r.final(wrong,true);
+  const pass=r.finish(replay(r));
+  assert.equal(pass.state,'code-pass');
+  assert.match(pass.reviewMarkdown,/关键行为/);
+  fs.appendFileSync(path.join(s.dir(),r.initial.folder,'playwright.txt'),'事后修改');
+  const invalid=s.ok('status');
+  assert.equal(invalid.state,'coded');
+  assert.equal(invalid.evidenceChanged,true);
+  assert.deepEqual(invalid.verificationSummary,{critical:'0/1',regression:'0/0',pending:['V1']});
+  assert.equal(invalid.verificationItems[0].status,'pending');
+  assert.equal(invalid.next.some(i=>i.command==='$kn-done'),false);
+  s.fail('done');
+  const again=s.start('review-code');
+  again.finish(replay(again));
+  s.ok('done');
+  assert.match(fs.readFileSync(path.join(s.dir(),'summary.md'),'utf8'),/V1.*B=37/);
+});
+test('高影响缺陷在首次确认后形成回归项，单方关闭无效，新实现必须重验',ctx=>{
+  const s=setup(ctx);
+  s.implement();
+  const a=s.start('review-code');
+  const blocked=a.finish({CR2:{findings:[defect]},CR5:{runs:[a.run(),a.run('playwright')]}});
+  assert.equal(blocked.verificationItems?.[0]?.source,'F1');
+  assert.equal(blocked.verificationItems[0].before.actual,oldWrite.actual);
+  s.implement({V1:'修正归属'},false,{handled:{F1:'同步选项'}});
+  const b=s.start('review-code'),resolved={F1:'重放后只修改 B'};
+  const gap=b.finish(replay(b,{CR2:{resolved},CR4:{}}));
+  assert.equal(gap.state,'code-blocked');
+  const c=s.start('review-code');
+  assert.equal(c.finish(replay(c,{CR2:{resolved}})).state,'code-pass');
+  s.plan('新增批量保存');
+  s.implement({V1:'再次核对'});
+  const next=s.start('review-code');
+  assert.equal(next.initial.verificationItems[0].status,'pending');
+  assert.equal(next.finish(replay(next)).state,'code-pass');
+  s.ok('done');
+});
+test('实际失败依据不可得时保留缺口，隔离最小复现可以补证',ctx=>{
+  const s=setup(ctx);
+  s.implement();
+  const a=s.start('review-code');
+  const high={...defect,level:'P2',highImpact:true,regression:{...defect.regression,failure:undefined}};
+  a.finish({CR1:{findings:[high]},CR5:{runs:[a.run(),a.run('playwright')]}});
+  s.implement({V1:'缺旧数据'});
+  const b=s.start('review-code'),proof={CR1:{resolved:{F1:'当前只改 B'}}};
+  const gap=b.finish(replay(b,proof));
+  assert.equal(gap.state,'code-blocked');
+  assert.match(gap.lastReview.gaps.join(),/修复前/);
+  s.implement({V1:'隔离复现'},false,{failures:{V1:{...oldWrite,method:'minimal'}}});
+  const c=s.start('review-code');
+  assert.equal(c.finish(replay(c,proof)).state,'code-pass');
+});
+test('计划的关键行为不可遗漏声明或编造引用，旧版进行中操作仍能恢复',ctx=>{
+  const s=setup(ctx);
+  const op=s.ok('plan','验证保存').operation;
+  s.end(op,{critical:undefined},true);
+  s.end(op,{critical:[{...saveCase,refs:['R999']}]},true);
+  const file=path.join(s.dir(),'task.json'),t=JSON.parse(fs.readFileSync(file));
+  delete t.op.quality;
+  fs.writeFileSync(file,JSON.stringify(t));
+  assert.equal(s.end(s.ok('resume').operation,{critical:undefined}).state,'planned');
 });

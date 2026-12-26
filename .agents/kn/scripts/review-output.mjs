@@ -1,3 +1,5 @@
+import {verificationSummary} from './verification.mjs';
+
 // 只排版已裁定的评审，不重新判级。外部文本不能插入标题、表格行或链接。
 const text=value=>String(value??'未记录').trim().replace(/[\r\n]+/g,' ／ ')
   .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -14,6 +16,9 @@ function finding(f,plan,old){
   field('问题位置',f.location);
   field('问题描述',f.description||'未单独记录，详见评审证据');
   if(!advice || f.trigger)field('触发条件',f.trigger);
+  if(!plan && f.basis)field('契约依据',f.basis);
+  if(!plan && f.mechanism)field('错误机制',f.mechanism);
+  if(f.item)field('回归验证',f.item);
   field('实际影响',f.impact);
   field('评审证据',f.evidence);
   if(plan && !advice){
@@ -42,6 +47,10 @@ function verificationRows(items,plan){
   const lines=[];
   for(const v of items){
     lines.push('- '+v.id+' · '+(verification[v.status]??'未记录')+' · '+text(v.target)+' · '+text(v.trigger)+' → '+text(v.expected));
+    if(v.critical)lines.push('  - 关键行为 · '+text(v.refs.join('、'))+' · 风险 '+text(v.risk));
+    if(v.unchanged)lines.push('  - 初始 '+text(v.initial)+' · 保持 '+text(v.unchanged));
+    if(v.regression)lines.push('  - 回归 '+v.source+' · 修复前 '+(v.before?
+      'v'+v.before.code+' · '+text(v.before.role??v.before.method)+' · '+text(v.before.actual):'缺少真实失败证据'));
     if(!plan)for(const role of ['CR4','CR5'])lines.push('  - '+role+' · '+text(v.proof?.[role]?.evidence??'缺少依据'));
   }
   return lines.join('\n');
@@ -104,14 +113,17 @@ export function renderReview(r,last,items){
   const gaps=last.gaps;
   const verified=items.filter(v=>v.status==='verified').length;
   const active=items.filter(v=>v.status!=='retired').length;
+  const counts=verificationSummary(items);
   const summary=[
     '**'+(plan?'规划 v'+last.plan:'实现 v'+last.code)+' · '+labels[last.outcome]+'**','',
     '| 评审指标 | 结果 |','|---|---:|',
     '| 固定评审者完成 | '+done.length+'/'+r.roles.length+' |',
     ...['P0','P1','P2','P3'].map(level=>'| '+level+(level==='P3'?' 非阻塞建议':' 阻塞问题')+' | '+findings.filter(f=>f.level===level).length+' |'),
     '| 历史问题已解决 | '+(r.old.length?Object.keys(r.resolved??{}).length+'/'+r.old.length:'无旧项')+' |',
+    ...(r.quality?['| 关键行为已验证 | '+counts.critical+' |','| 回归已验证 | '+counts.regression+' |']:[]),
     '| 移交验证通过 | '+(active?verified+'/'+active:'无适用项')+' |','| 评审缺口 | '+gaps.length+' |'
   ];
+  if(r.quality && counts.pending.length)summary.push('','待核实 '+counts.pending.join('、')+(plan?'，随规划交给实现。':'，完成核实后方可归档。'));
   if(gaps.length){
     const pending=r.old.filter(id=>!r.resolved?.[id] && !findings.some(f=>f.id===id));
     summary.push('','仅统计本次已确认的发现。'+(pending.length?'仍需复核旧项 '+pending.join('、')+'，原结论保留。':''));
@@ -151,6 +163,8 @@ export function renderArchive(md,{review:r,runtime},last,notes,taskId){
       ' · '+(m.final?'[复核](../'+m.final.path+')':'复核未完成'));
   }
   for(const proof of r.members.CR5?.proofs??[])lines.push('- [实测证据 '+proof.path.split('/').at(-1)+'](../'+proof.path+')');
+  for(const v of r.verificationItems??[])if(v.before?.file)
+    lines.push('- ['+v.id+' 修复前失败证据](../'+v.before.file.path+')');
   if(notes?.trim() && notes.trim()!=='无')lines.push('','## 补充分析','',notes.trim().split(/\r?\n/).map(line=>'> '+line).join('\n'));
   return lines.join('\n')+'\n';
 }

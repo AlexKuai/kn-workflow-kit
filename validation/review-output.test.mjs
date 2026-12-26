@@ -47,7 +47,7 @@ test('多次代码评审使用同一固定字段，位置、证据、角色和�
     s.write('a.js','console.log('+count+')');
     s.finish(null,{handled:Object.fromEntries(old.map(id=>[id,'修复输入']))});
     s.ok('review-code');
-    const findings=Array.from({length:count+advice},(_,i)=>finding(i,i<advice?'P3':'P2'));
+    const findings=Array.from({length:count+advice},(_,i)=>({...finding(i,i<advice?'P3':'P2'),key:'boundary-'+(start+i)}));
     const r=s.finish(report(findings,{resolved:Object.fromEntries(old.map(id=>[id,'复核通过']))}));
     old=findings.map((_,i)=>'F'+(start+i));
     const text=check(s,r,[...old.slice(advice).map(id=>id+'P2'),...old.slice(0,advice).map(id=>id+'P3')]);

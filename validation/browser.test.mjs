@@ -38,9 +38,13 @@ function review(s,{primary=unrelated,targets=['api'],input=''}={}){
     const runs=kinds.map(kind=>{
       const evidence=kind+'.txt';
       write(op.panel.folder+'/'+evidence,'入口返回 200');
-      return {kind,entry:'入口',expected:'200',actual:'200',evidence};
+      const item=op.panel.verificationItems.find(v=>v.target===kind);
+      return {kind,entry:'入口',expected:item?.expected??'200',actual:'200',evidence,item:item?.id,trigger:item?.trigger,exitCode:null};
     });
+    const passed=op.panel.verificationItems.length && kinds.includes('playwright');
+    const proof={V1:{result:'pass',test:'列表刷新',assertion:'数据未丢失',actual:'通过',exitCode:0,evidence:'读取列表',run:'playwright.txt'}};
     submit('final',{members:ids.map(id=>({...row(id),complete:true,coverage,
+      ...(passed && ['CR4','CR5'].includes(id.role)?{checks:proof}:{}),
       ...(id.role==='CR2'?{findings:peer}:{}),...(id.role==='CR5'?{runs,...extra}:{})}))});
     submit('reconcile',{});
     write(op.draft,'# 评审');
@@ -123,11 +127,13 @@ test('历史网页缺陷在没有浏览器实测时不可关闭，即使本轮�
   const s=project(ctx);
   const r=review(s,{primary:affected});
   r.initial(affected);
-  const findings=[{...issue('P1'),key:'items',browser:true}];
+  const findings=[{...issue('P1'),key:'items',browser:true,regression:{
+    target:'playwright',initial:'第 1 页',expected:'200',unchanged:'列表记录',
+    failure:{method:'review',entry:'刷新',actual:'页面空白',exitCode:null}}}];
   assert.equal(r.finish(['api','playwright'],{findings}).state,'code-blocked');
   s.ok('code');
   s.write('api.js','export const route="/export/v2"');
-  s.finish(undefined,{handled:{F1:'调整接口'}});
+  s.finish(undefined,{handled:{F1:'调整接口'},verification:{V1:'已核对列表'}});
   const next=review(s);
   next.initial(unrelated);
   assert.deepEqual(next.panel().browserImpact.old,['F1']);
@@ -140,7 +146,10 @@ test('历史网页缺陷在没有浏览器实测时不可关闭，即使本轮�
   assert.equal(retry.finish(['api','playwright'],{resolved}).state,'code-pass');
   const last=review(s);
   last.initial(unrelated);
-  assert.equal(last.finish().state,'code-pass');
+  assert.equal(last.finish().state,'code-incomplete');
+  const verified=review(s);
+  verified.initial(unrelated);
+  assert.equal(verified.finish(['api','playwright']).state,'code-pass');
 });
 test('基线覆盖跨轮页面改动与删除，撤销后重新判断，旧 web 标记不强制实测',ctx=>{
   const s=project(ctx);

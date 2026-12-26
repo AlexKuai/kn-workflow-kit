@@ -220,3 +220,73 @@ test('聚焦复核在汇总时重验基线，主会话不能手写结论替代�
   artifact(t,t.reviews[0].report,'已被修改');
   assert.throws(()=>result(),/复审依据已变化/);
 });
+
+const bug={...finding('size','P1'),basis:'R1',mechanism:'先转成浮点',regression:{
+  initial:'合法金额',target:'cli',expected:'精确输出',unchanged:'输入不变'}};
+const again={...bug,related:'F1',relation:'regression',reason:'按同一命令重现精度丢失'};
+function quality(t){
+  t.op.quality=true;
+  t.issues.push({id:'F1',phase:'code',level:'P1',key:'size',status:'closed',proof:'旧版通过'});
+}
+test('[仲裁] 已关闭代码问题只有新证据和裁定齐全才重开，重复不阻塞，衍生保留关联',()=>{
+  const a=group('code',quality);
+  a.register();
+  a.submit('first','CR1',[bug]);
+  for(const bad of [bug,{...again,related:'F2'},{...again,reason:''},{...again,relation:'derived'},
+    {...again,relation:'duplicate'},{...again,level:'P3'}])
+    assert.throws(()=>a.submit('final','CR1',[bad]));
+  const b=group('code',quality);
+  b.review({CR1:[bug]},{CR1:{findings:[again]}});
+  b.send('reconcile',{});
+  assert.deepEqual(b.p.conflicts,['F1']);
+  b.arbitrate({F1:{choice:'CR1',evidence:'入口真实可达'}});
+  const r=b.result();
+  assert.equal(r.findings[0].id,'F1');
+  assert.equal(b.t.issues[0].status,'open');
+  assert.equal(b.t.issues[0].previousProof,'旧版通过');
+  const c=group('code',quality);
+  c.review({},{
+    CR1:{findings:[{...again,level:'P3',relation:'duplicate'}]},
+    CR2:{findings:[{...again,key:'rounding',relation:'derived'}]}
+  });
+  c.send('reconcile',{});
+  const x=c.result();
+  assert.equal(x.duplicates.length,1);
+  assert.equal(x.findings[0].related,'F1');
+  assert.equal(x.findings[0].rootKey,'rounding');
+  assert.equal(c.t.issues[0].status,'closed');
+});
+test('[证据] 未决代码根因不得换编号，分组优先保留实际失败，场景不同须仲裁',()=>{
+  const a=group('code',t=>{quality(t);t.issues[0].status='open';});
+  a.register();
+  a.submit('first','CR1',[bug]);
+  assert.throws(()=>a.submit('final','CR1',[bug]),/沿用/);
+  assert.throws(()=>a.submit('final','CR1',[{...again,id:'F1'}]),/关联/);
+  a.submit('final','CR1',[{...bug,id:'F1'}]);
+  const withFailure={...bug,regression:{...bug.regression,failure:{method:'review',entry:'node cli',actual:'0',exitCode:0}}};
+  const b=group('code',t=>t.op.quality=true);
+  b.review({CR1:[bug],CR3:[withFailure]});
+  b.send('reconcile',{});
+  assert.equal(b.result().findings[0].regression.failure.actual,'0');
+  const c=group('code',t=>t.op.quality=true);
+  c.review({CR1:[bug],CR2:[{...bug,trigger:'导入'}]});
+  c.send('reconcile',{});
+  assert.deepEqual(c.p.conflicts,['size']);
+});
+
+test('[回归] 同根因最高等级和实际失败来自两位评审者时复用同场景的原始观察',()=>{
+  const failure={method:'review',entry:'node cli 9007199254740993',actual:'丢失末位',exitCode:0};
+  const b=group('code',t=>t.op.quality=true);
+  b.review({CR1:[bug],CR5:[{...bug,level:'P2',highImpact:true,regression:{...bug.regression,failure}}]});
+  b.send('reconcile',{});
+  const f=b.result().findings[0];
+  assert.equal(f.level,'P1');
+  assert.equal(f.failureRole,'CR5');
+  assert.deepEqual(f.regression.failure,failure);
+  const c=group('code',t=>t.op.quality=true);
+  c.review({CR1:[bug],CR2:[{...bug,regression:{...bug.regression,initial:'不同的初始状态',failure}}]});
+  c.send('reconcile',{});
+  assert.deepEqual(c.p.conflicts,['size']);
+  c.arbitrate({size:{choice:'CR1',evidence:'只有初始场景匹配'}});
+  assert.equal(c.result().findings[0].regression.failure,undefined);
+});
