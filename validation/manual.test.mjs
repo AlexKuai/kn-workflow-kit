@@ -157,7 +157,9 @@ function reviewInput(name,outcome,index) {
   if(name==='web'&&index===7||name==='fix'&&index===4||name==='replan'&&index===3)data.resolved={F1:'复核通过'};
   const findings=outcome.endsWith('blocked')?[issue('P1')]:outcome.endsWith('advice')?[issue()]:[];
   if(name==='handoff' && index===1)findings.push({...issue(),trigger:'断线后按名称查询',verification:{target:'cli',expected:'仍能找到本地记录'}});
-  if(name==='handoff' && index===5)data.checks={V1:{result:'pass',evidence:'离线时返回本地记录',run:'run.txt'}};
+  if(name==='handoff' && index===5)data.checks={V1:{result:'pass',test:'按名称查询',assertion:'断线能搜索',actual:'已找到',exitCode:0,evidence:'离线时返回本地记录',run:'run.txt'}};
+  if((name==='fix' || name==='carry') && outcome==='code-pass')
+    data.checks={V1:{result:'pass',test:'CLI 精度回归',assertion:'无舍入',actual:'正确',exitCode:0,evidence:'结果精确',run:'run.txt'}};
   if(name==='advice'&&index===4)findings[0].id=old;
   return report(findings,data);
 }
@@ -259,7 +261,8 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
       if(command==='resume')assert.equal(result.operation.notes[0].note,'中断前的进度');
       if(name==='web')write('index.html','<title>任务列表 '+(++code)+'</title>');
       else write('example.js','// 模拟实现 '+(++code));
-      result=finish(undefined,{handled:{F1:'已修复'},...(name==='handoff'?{verification:{V1:'离线用例已执行'}}:{})});
+      result=finish(undefined,{handled:{F1:'已修复'},...(name==='handoff'?{verification:{V1:'离线用例已执行'}}:{}),
+        ...((name==='fix'||name==='carry') && code===2?{verification:{V1:'复核未舍入'}}:{})});
     } else if(command==='resume'){
       task=paused;paused=null;round=plan=1;code=0;
     }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activeItems,addVerification,implementation,validateChecks,verifyItems,checkArchive} from '../../.agents/kn/scripts/verification.mjs';
+import {planChecks,validateBlocker,trackRegression,proofIntact,verificationSummary,activeItems,addVerification,implementation,validateChecks,verifyItems,checkArchive} from '../../.agents/kn/scripts/verification.mjs';
 import {task,finding} from './fixture.mjs';
 
 const issue={...finding('精度','P3'),id:'F2',verification:{target:'playwright',expected:'显示正确金额'}};
@@ -87,4 +87,113 @@ test('单方缺失、未完成、冲突或不可用保留缺口，撤销须双�
       assert.throws(()=>checkArchive(t),/不能归档/);
     }
   }
+});
+
+test('同类入口的其他运行不能充当指定场景的证据，CR4 必须报告断言',()=>{
+  const {p,reports:[four,five]}=pair();
+  p.quality=true;
+  const run=five.runs[0];
+  Object.assign(run,{item:'V2',trigger:issue.trigger,expected:'显示正确金额',exitCode:null,actual:'精确到分'});
+  assert.throws(()=>validateChecks(p,five),/场景/);
+  run.item='V1';
+  validateChecks(p,five);
+  for(const f of [{expected:'成功'},{trigger:'另一条路径'},{exitCode:'0'}]){
+    assert.throws(()=>validateChecks(p,{...five,runs:[{...run,...f}]}));
+  }
+  assert.throws(()=>validateChecks(p,four),/断言/);
+  Object.assign(four.checks.V1,{test:'node --test',assertion:'金额不变',actual:'通过',exitCode:0});
+  validateChecks(p,four);
+});
+test('归档只能复用与最新代码和核实轮次一致的实测证据',()=>{
+  const {t,p,reports}=pair();
+  verifyItems(t,p,reports,[],false);
+  t.reviews.push({phase:'code',code:1,outcome:'pass',proofs:[{path:'已删除.txt',hash:'未找到'}]});
+  assert.throws(()=>checkArchive(t),/证据/);
+});
+
+const caseA={key:'重试',target:'api',initial:'余额 10',trigger:'一笔重试两次',expected:'余额 15',
+  unchanged:'B 不变',risk:'重复入账',refs:['R1']};
+const before={method:'review',entry:'POST 两次',actual:'余额 20',exitCode:null};
+test('[关键行为] 规划只更新同一行为，引用必须存在，修订不静默删除历史',()=>{
+  const t=task();
+  t.decisions.push('只允许一次');
+  assert.equal(planChecks(t,[]),'');
+  for(const patch of [{refs:[]},{refs:[3]},{refs:['D2']},{refs:['R0']},{risk:''},{key:'a b'},{target:'git'},{unchanged:''}])
+    assert.throws(()=>planChecks(t,[{...caseA,...patch}]),/关键行为/);
+  const text=planChecks(t,[{...caseA,refs:['D1'],risk:'重试\n## <重复>'}]);
+  assert.match(text,/V1.*D1.*10.*两次.*15.*B/);
+  assert.doesNotMatch(text,/\n## <重复>/);
+  assert.equal(planChecks(t,[]),text);
+  const v=t.verificationItems[0];
+  v.status='verified';
+  planChecks(t,[{...caseA,key:'别名'}]);
+  assert.equal(v.status,'verified');
+  assert.equal(v.key,'重试');
+  planChecks(t,[{...caseA,expected:'净加 5'}]);
+  assert.equal(v.status,'pending');
+  planChecks(t,[{...caseA,key:'另一个'}]);
+  assert.throws(()=>planChecks(t,[caseA]),/合并/);
+  assert.throws(()=>planChecks(t,[caseA,caseA].map(x=>({...x,key:'另一个'}))),/重复/);
+  assert.deepEqual(verificationSummary(t.verificationItems),{critical:'0/2',regression:'0/0',pending:['V1','V2']});
+  v.status='retired';
+  assert.equal(verificationSummary(t.verificationItems).critical,'0/1');
+  assert.equal(verificationSummary().regression,'0/0');
+});
+
+test('[回归] 阻塞依据和高影响分级，原始失败不能被补录覆盖，回归时重新取证',()=>{
+  const f={id:'F1',basis:'同一单号',mechanism:'重试再写入',trigger:caseA.trigger,rootKey:'retry',level:'P2'};
+  validateBlocker({level:'P3'});
+  assert.throws(()=>validateBlocker({...f,basis:''}),/契约/);
+  assert.throws(()=>validateBlocker(f),/highImpact/);
+  validateBlocker({...f,highImpact:false});
+  assert.throws(()=>validateBlocker({...f,highImpact:false,regression:caseA}),/普通/);
+  for(const level of ['P0','P1','P2']){
+    const high={...f,level,highImpact:true};
+    assert.throws(()=>validateBlocker(high),/regression/);
+    assert.throws(()=>validateBlocker({...high,browser:true,regression:caseA}),/regression/);
+    validateBlocker({...high,regression:caseA});
+    validateBlocker({...high,regression:{...caseA,failure:before}});
+    assert.throws(()=>validateBlocker({...high,regression:{...caseA,failure:{...before,method:'minimal'}}}),/修复前/);
+  }
+  const t=task('coded');
+  t.code=2;
+  const high={...f,level:'P0',regression:{...caseA,failure:before}};
+  const v=trackRegression(t,high);
+  assert.equal(high.item,'V1');
+  assert.equal(v.before.code,2);
+  assert.equal(v.before.issue,'F1');
+  const old=v.before.file;
+  t.reviews.push({phase:'code',code:2,proofs:[old]});
+  assert.equal(proofIntact(t),false);
+  v.proof={review:1,code:2};
+  assert.equal(proofIntact(t),true);
+  v.proof.review=2;
+  assert.equal(proofIntact(t),false);
+  v.proof.review=1;
+  t.reviews.at(-1).code=1;
+  assert.equal(proofIntact(t),false);
+  t.reviews.at(-1).code=2;
+  assert.throws(()=>implementation(t,{failures:{V1:before}}),/只能补充/);
+  assert.throws(()=>implementation(t,{failures:[]}),/failures/);
+  t.code++;
+  assert.equal(trackRegression(t,high),v);
+  assert.deepEqual(v.before.file,old);
+  trackRegression(t,{...high,relation:'regression',regression:caseA});
+  assert.equal(v.before,undefined);
+  for(const bad of [before,{...before,method:'unknown'},{...before,method:'minimal',actual:''}])
+    assert.throws(()=>implementation(t,{failures:{V1:bad}}),/修复前/);
+  implementation(t,{failures:{V1:{...before,method:'isolated'}},verification:{V1:'隔离重放'}});
+  assert.equal(v.before.code,3);
+  assert.equal(v.before.method,'isolated');
+  assert.notDeepEqual(v.before.file,old);
+  const p={verificationItems:[{...v}]};
+  const reports=pair().reports,gaps=[];
+  verifyItems(t,p,reports,gaps,false);
+  assert.equal(v.status,'verified');
+  assert.deepEqual(gaps,[]);
+  assert.equal(verificationSummary(t.verificationItems).regression,'1/1');
+  v.before.file.hash='invalid';
+  verifyItems(t,p,reports,gaps,false);
+  assert.equal(v.status,'pending');
+  assert.match(gaps[0],/修复前/);
 });

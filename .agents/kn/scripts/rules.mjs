@@ -1,3 +1,4 @@
+import {trackRegression} from './verification.mjs';
 import {commandPrefix} from './layout.mjs';
 
 // The first action is the sole recommendation. All interfaces consume this table.
@@ -103,12 +104,21 @@ export function review(t,phase,data,agents) {
     }
     if(f.browser)item.browser=true;
     f.id = item.id;
+    if(phase==='code' && r.quality){
+      Object.assign(item,{key:f.rootKey,basis:f.basis,mechanism:f.mechanism,highImpact:f.highImpact});
+      if(f.relation==='derived')Object.assign(item,{related:f.related,relation:f.relation,reason:f.reason});
+      if(f.regression)item.item=trackRegression(t,f).id;
+    }
   }
   for (const item of previous) {
     if (seen.has(item.id)) continue;
     const proof = r.resolved?.[item.id];
     if (hasText(proof)) Object.assign(item, {status:'closed', proof});
     else gaps.push('缺少历史问题复核 ' + item.id);
+  }
+  if(phase==='code' && r.quality){
+    const ids=new Set(r.verificationItems.map(v=>v.id));
+    r.verificationItems=(t.verificationItems??[]).filter(v=>v.status!=='retired' || ids.has(v.id));
   }
   const open = t.issues.filter(relevant);
   const outcome = open.some(i => i.level !== 'P3') ? 'blocked' :

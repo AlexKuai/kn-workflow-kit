@@ -6,7 +6,7 @@ import {requireAnswered} from './questions.mjs';
 import {reported} from './runtime.mjs';
 import {threadWindow} from './threads.mjs';
 import {planningScope,validatePlanFinding} from './convergence.mjs';
-import {targets,activeItems,addVerification,validateChecks,verifyItems} from './verification.mjs';
+import {targets,activeItems,addVerification,validateBlocker,validateChecks,verifyItems} from './verification.mjs';
 
 const roles={plan:['PR1','PR2','PR3','PR4'],code:['CR1','CR2','CR3','CR4','CR5']};
 
@@ -28,12 +28,14 @@ export function startPanel(t,changes,legacy=false){
   const pending=t.issues.filter(i=>i.status!=='closed' && (i.phase===phase ||
     (phase==='code' && i.level!=='P3')));
   const old=pending.map(i=>i.id);
-  t.op.panel={roles:roles[phase],members:{},scope,old,folder:'evidence/'+t.op.id};
+  t.op.panel={quality:t.op.quality,roles:roles[phase],members:{},scope,old,folder:'evidence/'+t.op.id};
   if(phase==='plan'){
     t.op.panel.planning=planningScope(t,body);
     t.op.panel.propertyRequired=true;
   }
   if(phase==='code'){
+    if(t.op.quality)t.op.panel.history=t.issues.filter(i=>i.phase==='code' && i.status==='closed')
+      .map(({id,key,trigger,mechanism,proof})=>({id,key,trigger,mechanism,proof}));
     t.op.panel.verificationItems=activeItems(t).map(v=>({...v}));
     const browserIssues=pending.filter(i=>i.browser).map(i=>i.id);
     t.op.panel.browserImpact={old:browserIssues,required:browserIssues.length>0 || (legacy && t.op.web)};
@@ -125,6 +127,25 @@ function validateFindings(row){
   }
 }
 
+function validateCodeFinding(t,p,f,first){
+  const prior=t.issues.find(i=>i.id===f.id);
+  const browser=prior?.browser || first.findings.some(i=>i.key===f.key && i.browser);
+  validateBlocker(browser?{...f,browser:true}:f);
+  if(f.id){
+    check(!f.related && !f.relation,'沿用未决编号时不可重新关联');
+    return;
+  }
+  check(!t.issues.some(i=>i.phase==='code' && i.status!=='closed' && i.key===f.key),'相同未决根因须沿用编号');
+  const same=p.history.find(i=>i.key===f.key);
+  if(!same && !f.related && !f.relation)return;
+  const old=p.history.find(i=>i.id===f.related);
+  check(old && (!same || same===old) && hasText(f.reason) &&
+    ['regression','derived','duplicate'].includes(f.relation),'须说明与已关闭代码问题的关系及新证据');
+  if(f.relation==='duplicate')check(f.level==='P3','重复记录不得再次阻塞');
+  if(f.relation==='derived')check(!same,'衍生问题须有独立根因');
+  if(f.relation==='regression')check(f.level!=='P3','回归重开须有可达阻塞证据');
+}
+
 function validateFinal(t,p,member,row){
   const first=report(t,member,'first');
   check(typeof row.complete==='boolean' && (row.complete||hasText(row.gap)),'未完成须说明缺口');
@@ -143,6 +164,7 @@ function validateFinal(t,p,member,row){
   for(const f of row.findings){
     if(f.id!=null)check(p.old.includes(f.id),'无效旧问题编号');
     if(p.planning)validatePlanFinding(t,p,f);
+    else if(p.quality && p.browserImpact)validateCodeFinding(t,p,f,first);
     if(f.verification!=null)check(p.planning && f.level==='P3' && targets.includes(f.verification.target) &&
       hasText(f.verification.expected) && f.relation!=='regression','移交须为规划 P3 并注明 target 和 expected');
   }
@@ -215,6 +237,11 @@ export function panelStep(t,stage,input){
 }
 
 // 每个角色独自提交，主会话只能标记同源关系或提出争议，不能提供替代发现列表。
+function regressionCase(f){
+  const {target,initial,expected,unchanged}=f.regression;
+  return JSON.stringify([target,initial,f.trigger,expected,unchanged]);
+}
+
 function collect(t,p){
   const reports=p.roles.filter(role=>p.members[role]?.final).map(role=>{
     const m=p.members[role];
@@ -238,7 +265,7 @@ function collect(t,p){
   }
   const oldIds=new Map(),canonical=k=>aliases.get(k)??k;
   for(const r of reports)for(const f of r.findings){
-    const id=f.id??(p.planning && f.relation==='regression'?f.related:null);
+    const id=f.id??((p.planning || p.quality) && f.relation==='regression'?f.related:null);
     if(!id)continue;
     const key=canonical(f.key);
     check(!oldIds.has(key) || oldIds.get(key)===id,'不同旧编号不能合并');
@@ -276,6 +303,8 @@ function collect(t,p){
     const kinds=new Set(list.map(({f})=>!f?'resolved':
       f.verification?'verify':f.level!=='P3'?'block':
       ['duplicate','rejected'].includes(f.relation)?'duplicate':'advice'));
+    if(!p.planning && p.quality && new Set(list.filter(v=>v.f?.regression)
+      .map(({f})=>regressionCase(f))).size>1)conflicts.add(key);
     if(list.some(v=>v.f?.relation==='regression'))conflicts.add(key);
     if(kinds.has('verify') && new Set(list.filter(v=>v.f?.verification)
       .map(({f})=>JSON.stringify([f.trigger,f.verification.target,f.verification.expected]))).size>1)conflicts.add(key);
@@ -324,7 +353,9 @@ export function aggregate(t,data,unavailable){
   }
   const findings=[],resolved={},duplicates=[],transfers=[];
   for(const [key,list] of votes){
-    let chosen=list.toSorted((a,b)=>(a.f?.level??'Z').localeCompare(b.f?.level??'Z'))[0];
+    let chosen=list.toSorted((a,b)=>(a.f?.level??'Z').localeCompare(b.f?.level??'Z') ||
+      Number(!!b.f?.regression)-Number(!!a.f?.regression) ||
+      Number(!!b.f?.regression?.failure)-Number(!!a.f?.regression?.failure))[0];
     if(conflicts.includes(key)){
       const v=verdicts[key];
       if(!v || v.choice==='unknown'){
@@ -345,8 +376,20 @@ export function aggregate(t,data,unavailable){
       const roles=[...new Set(list.filter(v=>v.f).map(v=>v.role))];
       const f={key,level,title,description,trigger,location,evidence,impact,fix,roles,...(browser?{browser}:{}),
         ...(p.planning?{refs,beforeCode,requiredProperty,related,relation,reason,decision,rootKey:chosen.f.key}:{}),
+        ...(!p.planning && p.quality?{rootKey:chosen.f.key,related,relation,reason,basis:chosen.f.basis,
+          mechanism:chosen.f.mechanism,highImpact:chosen.f.highImpact,
+          regression:level==='P3'?undefined:chosen.f.regression}:{}),
         ...(p.old.includes(key)?{id:key}:{})};
-      if(p.planning && ['duplicate','rejected'].includes(relation)){
+      if(f.regression){
+        // 定级和实测可以来自不同成员，绝不借用另一场景的失败。
+        const observed=f.regression.failure?chosen:list.find(v=>v.f?.regression?.failure &&
+          regressionCase(v.f)===regressionCase(f));
+        if(observed){
+          f.failureRole=observed.role;
+          f.regression={...f.regression,failure:observed.f.regression.failure};
+        }
+      }
+      if((p.planning && ['duplicate','rejected'].includes(relation)) || (p.quality && relation==='duplicate')){
         duplicates.push(f);
       }else if(chosen.f.verification){
         if(unavailable)continue;
@@ -354,7 +397,7 @@ export function aggregate(t,data,unavailable){
         transfers.push({...item,relation});
         if(f.id)resolved[f.id]='移交 '+item.id+' · '+evidence;
       }else{
-        if(p.planning && relation==='regression'){
+        if((p.planning || p.quality) && relation==='regression'){
           if(unavailable)continue;
           f.id=related;
           const prior=t.issues.find(i=>i.id===related);
@@ -367,7 +410,11 @@ export function aggregate(t,data,unavailable){
       }
     }else if(!unavailable && p.old.includes(key))resolved[key]=chosen.proof;
   }
-  if(p.verificationItems)verifyItems(t,p,reports,gaps,unavailable);
+  if(p.verificationItems){
+    verifyItems(t,p,reports,gaps,unavailable);
+    for(const v of p.verificationItems)
+      if(v.regression && v.status==='pending')delete resolved[v.source];
+  }
   if(p.browserImpact){
     const impact=p.browserImpact;
     if(!impact.CR5)impact.required=true;
@@ -381,6 +428,6 @@ export function aggregate(t,data,unavailable){
   const previous=Object.fromEntries(t.issues.filter(i=>p.old.includes(i.id))
     .map(i=>[i.id,{level:i.level,title:i.title||i.location}]));
   data.review={...p,findings,resolved,gaps,completedRoles,verdicts,previous,
-    ...(p.planning?{duplicates,transfers}:{runs:cr5?.runs??[]})};
+    ...(p.planning?{duplicates,transfers}:{duplicates,runs:cr5?.runs??[]})};
   return data.runtime.reviewers.map(m=>m.agent);
 }

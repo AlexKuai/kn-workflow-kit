@@ -10,6 +10,7 @@ operation.draft 为完整 UTF-8 Markdown，operation.payload 是单个 UTF-8 JSO
   "decisions": [],
   "web": false,
   "handled": {},
+  "critical": [],
   "tests": "实际运行结果或明确的未运行原因"
 }
 ```
@@ -18,5 +19,7 @@ operation.draft 为完整 UTF-8 Markdown，operation.payload 是单个 UTF-8 JSO
 - 自动修订须先读[顾问与修订字段](../workflows/advisor.md)，提交 revisions、checkedDecisions 和适用的 advisorResponse。
 - 每次提供 runtime.main。model、effort 只填本轮已核实的值，未知字段单独填 null，source 说明依据。threadConfig、display 和 threadComparison 由脚本生成，不从 status 或旧报告抄入。只有实现需要 tests。decisions 仅记录已确认的决定，识别出网页项目时设 web=true，仅用作项目特征提示。
 - 规划范围实质变化填 scopeChanged=true。详细测试矩阵可写 testMatrix 字符串，按版本生成 plans/vN.tests.md，修订时保留适用内容。关键约束仍写入正文。
+- 新规划必须交 critical 数组，空数组表示没有新增或修改。示例 `[{"key":"retry","refs":["R1"],"risk":"重试重复入账","target":"api","initial":"余额 10，另一账户 30","trigger":"同一单号存入 5 后重试","expected":"余额 15，流水一条","unchanged":"另一账户仍为 30"}]`。refs 按任务 requirements、decisions 从 1 开始编号，含本次追加的输入与决定。本次输入看 operation.requirementRef，历史 R 以输入顺序为准，旧版文件标题可能显示轮次。target 取 cli、api、library、playwright 或 other。key 是稳定的场景短名，字母、数字、点、下划线或连字符，至多 100 字符。只在场景确实修订时复用 key，省略不删除。旧版中断操作没有 quality 时按旧约定提交。
+- 实现若需补回归项的修复前证据，填 failures，例如 `{"V2":{"method":"minimal","entry":"隔离命令和相同触发条件","actual":"实际余额 20，流水两条","exitCode":0}}`。method 取 isolated 或 minimal，进程无退出码填 null。不能覆盖完整旧证据。无证据保留缺口。
 - 每次实现对全部非 retired 的 verificationItems 按编号提交 verification，例如 `{"V1":"执行测试的命令、实际观察或缺口"}`。独立复核通过后才能关闭。
 - 修订时 handled 按问题编号映射到具体处置依据。不得将未经复核的修复标记为已解决。

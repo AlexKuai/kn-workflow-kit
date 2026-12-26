@@ -53,6 +53,7 @@ test('回执按工作区变化调整菜单，恢复提示只计算未归档的�
   const t=create('检查金额');
   Object.assign(t,{state:'code-pass',round:2,plan:4,code:3});
   t.issues.push({phase:'plan',level:'P3',status:'open'});
+  t.verificationItems=[{id:'V1',critical:true,status:'verified'},{id:'V2',status:'retired'}];
   plan(t);
   save(t,'完成评审');
   const before=fs.readFileSync(location(t,'task.json'));
@@ -62,6 +63,9 @@ test('回执按工作区变化调整菜单，恢复提示只计算未归档的�
   file(ctx,'external.js','外部变化');
   const changed=result(t,extra);
   assert.equal(changed.state,'coded');
+  assert.deepEqual(changed.verificationSummary,{critical:'0/1',regression:'0/0',pending:['V1']});
+  assert.deepEqual(changed.verificationItems.map(v=>v.status),['pending','retired']);
+  assert.equal(t.verificationItems[0].status,'verified');
   assert.equal(changed.next[0].command,'$kn-review-code');
   assert.match(changed.next.find(x=>x.command==='$kn-plan').description,/第 3 轮.*v5.*\n.*未通过评审/);
   assert.deepEqual(fs.readFileSync(location(t,'task.json')),before);

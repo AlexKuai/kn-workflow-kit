@@ -4,6 +4,7 @@ import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { read, safePath, dirOf, write, hash, snapshot, changes } from './workspace.mjs';
 import { check, workflowState } from './rules.mjs';
+import {proofIntact,verificationSummary} from './verification.mjs';
 import { nextCommands } from './guidance.mjs';
 import { hints, receipt } from './runtime.mjs';
 import {advisorInput} from './advisor.mjs';
@@ -124,7 +125,8 @@ export function inspect(t) {
   });
   const planChanged=parts.some((a,i)=>a.hash!==hashes[i]);
   const changedPlanHash=planChanged?hash(JSON.stringify(hashes)):undefined;
-  return {current,planChanged,changedPlanHash,drift:current.digest !== t.head,
+  const evidenceChanged=['code-pass','code-advice'].includes(t.state) && !proofIntact(t);
+  return {current,planChanged,changedPlanHash,evidenceChanged,drift:current.digest !== t.head,
     external:changes(head,current),changes:changes(baseline,current)};
 }
 export function setHead(t,snap) {
@@ -138,7 +140,11 @@ export function view(t,inspection) {
     autoPlan:t.autoPlan?.reason==='ready'?undefined:t.autoPlan};
   if (inspection?.drift && (t.state==='plan-pass' ||
       (t.state==='plan-advice' && t.autoPlan?.reason==='ready')))return {...t,state:'planned',autoPlan:undefined};
-  if (inspection?.drift && ['code-pass','code-advice'].includes(t.state)) return {...t,state:'coded'};
+  if ((inspection?.drift || inspection?.evidenceChanged) && ['code-pass','code-advice'].includes(t.state)) {
+    // 保留历史评审，当前视图不得把已失效证据计为通过。
+    const verificationItems=t.verificationItems?.map(v=>v.status==='verified'?{...v,status:'pending',proof:undefined}:v);
+    return {...t,state:'coded',verificationItems};
+  }
   return t;
 }
 export function result(t,extra={}) {
@@ -153,10 +159,12 @@ export function result(t,extra={}) {
     ...(t?.exploration && {exploration:t.exploration,phase:t.state}),
     revision:t?.revision, autoPlan:active?.autoPlan, advisorInput:t?advisorInput(t):undefined, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
     issues:t?.issues.filter(i=>i.status !== 'closed'),
-    verificationItems:t?.verificationItems,testMatrix:t?.artifacts.findLast(a=>a.action==='plan')?.matrix?.path,
+    verificationSummary:t && verificationSummary(active.verificationItems),
+    verificationItems:active?.verificationItems,testMatrix:t?.artifacts.findLast(a=>a.action==='plan')?.matrix?.path,
     lastReview:t?.reviews.at(-1), latestPlan:t?.artifacts.findLast(a=>a.action === 'plan')?.path,
     web:t ? t.web || inspection.current.web : undefined,
     ...(inspection && {changes:inspection.changes,planChanged:inspection.planChanged,
+      ...(inspection.evidenceChanged && {evidenceChanged:true}),
       ...(inspection.drift && {external:inspection.external, fingerprint:inspection.current.digest})}),
     ...(!t && {tasks:unfinished.map(x=>({id:x.id,title:x.title,revision:x.revision,
       state:workflowState(x),paused:!!x.paused,bound:!!x.owner,interrupted:!!x.op,updated:x.updated}))}),

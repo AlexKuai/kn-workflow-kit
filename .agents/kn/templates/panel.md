@@ -38,10 +38,24 @@ CR5 的 first 成员对象另须包含独立判断，例如 `"browserImpact":{"d
 
 规划初审不写 id、related、relation。规划 P0–P2 终稿必填 requiredProperty（必须满足的条件），fix 仅作建议。终稿 findings 保留通用字段，另按[规划收敛规则](../reviewers/convergence.md)补充阻塞依据或移交字段。历史关联仅用于复核。原阻塞改为移交时仍要写原 id 及降级依据，按 conflicts 仲裁。登记时可用顶层 fullReview=true 要求全审。
 
+新代码评审（panel.quality 为真）的 P0–P2 终稿都要写 trigger、basis（需求、决定或可指认的现有契约）、mechanism（从可达入口到错误结果的机制）。P2 另填布尔 highImpact。错写、丢失、跨边界污染、重复副作用等填 true。P0、P1 和此类 P2 附 regression，如下。普通 P2 走原复核，P3 不增加回归。
+
+```json
+{"regression":{"target":"cli","initial":"空目录，已有记录 A","expected":"精确输出 18014398509481986","unchanged":"A 内容和数量","failure":{"method":"review","entry":"node a.js 9007199254740993","actual":"18014398509481984","exitCode":0}}}
+```
+
+网页缺陷标 browser=true、target=playwright。failure 仅填实际运行的失败事实，无实测时省略并报告缺口。无需退出码时显式填 null。未决根因沿用 id。已关闭问题复核时写 related（原 F）、relation 和 reason（与旧证据的差异）。同一事实重复报告用 duplicate、P3。独立根因用新 key 和 derived。已修复问题在当前版本真实再现，用 regression 并给新证据，由 AR 确认后重开原 F，重验同一 V。首次独立检查不给历史编号。
+
 代码复核时 CR4 与 CR5 各自在 final 成员对象加 checks，对 panel.verificationItems 逐个独立报告。CR4 运行测试并说明断言能否识别错误，CR5 对目标入口实测，pass 的 run 引用本人本轮 runs 中对应 kind 的证据文件名，不能只跑同类入口的其他场景。
 
 ```json
-{"checks":{"V1":{"result":"pass","evidence":"实测输入和结果，或测试命令和断言","run":"offline.txt"}}}
+{"checks":{"V1":{"result":"pass","evidence":"独立运行断言","test":"node --test retry.test.mjs","assertion":"余额 15 且流水一条，另一账户不变","actual":"两项断言通过","exitCode":0}}}
+```
+
+CR5 示例。新评审逐个 V 使用单独文件，item 为编号，trigger 与 expected 原样取自该 V，actual 写出实测值并检查不变量。进程有退出码时记录整数，否则显式填 null。
+
+```json
+{"checks":{"V1":{"result":"pass","evidence":"实际发出两次请求后查询","run":"retry.txt"}},"runs":[{"item":"V1","kind":"api","entry":"本地 POST /deposits 两次，GET /ledger","trigger":"同一单号存入 5 后重试","expected":"余额 15，流水一条","actual":"余额 15，流水一条，另一账户仍为 30","exitCode":null,"evidence":"retry.txt"}]}
 ```
 
 CR4 无需 run。失败写 result=fail、evidence 和 key，必须对应本人阻塞发现。无法验证写 result=gap 和具体原因。需求确实取消场景时，两位独立写 result=retired、evidence 和同一 ref，引用移交之后新增的需求 R 或决定 D。未达成一致按缺口处理。旧网页问题、用户明确指定入口及其他必测项不因移交项取消而免测。

@@ -89,3 +89,22 @@ test('建议允许直接实现，回归沿用衍生关系，重复编号和无�
     assert.throws(()=>submit(structuredClone(t),'plan',rows),/旧问题编号|级别/);
   }
 });
+
+test('[证据] 代码裁定后给高影响缺陷绑定原编号，移交快照含新项和本轮退役项',()=>{
+  const t=task('coded');
+  t.code=1;
+  t.verificationItems=[{id:'V1',status:'retired'},{id:'V2',status:'retired'}];
+  const f={...finding('retry','P1'),basis:'单号唯一',mechanism:'计数两次',rootKey:'retry',relation:'derived',
+    related:'F9',reason:'独立入口',regression:{target:'api',initial:'余额10',expected:'余额15',unchanged:'B'}};
+  const r={quality:true,gaps:[],findings:[f],verificationItems:[{id:'V2'}]};
+  review(t,'code',{review:r},[]);
+  assert.equal(t.issues[0].item,'V3');
+  assert.equal(t.issues[0].related,'F9');
+  assert.equal(t.issues[0].key,'retry');
+  assert.deepEqual(r.verificationItems.map(v=>v.id),['V2','V3']);
+  assert.equal(r.verificationItems[1].source,'F1');
+  review(t,'code',{review:{quality:true,gaps:[],findings:[{...finding('unrelated'),rootKey:'unrelated'}],
+    verificationItems:r.verificationItems}},[]);
+  assert.equal(t.issues[1].item,undefined);
+  assert.equal(t.verificationItems.length,3);
+});

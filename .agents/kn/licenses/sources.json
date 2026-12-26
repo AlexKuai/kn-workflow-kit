@@ -1,5 +1,16 @@
 {
   "compound-engineering-plugin": {
+    "quality": {
+      "commit": "b48030f6d0ca89090377649ef20b0195d43a14a5",
+      "files": [
+        "skills/ce-code-review/scripts/findings-mechanics.py",
+        "skills/ce-compound/references/form.md"
+      ],
+      "adaptedInto": [
+        "scripts/panel.mjs",
+        "scripts/rules.mjs"
+      ]
+    },
     "repository": "https://github.com/EveryInc/compound-engineering-plugin",
     "commit": "b2fe66d39290a23108a24b97ade6bfbfd746fce7",
     "files": [
@@ -39,6 +50,17 @@
     "reuseNotes": "licenses/复用对照.md"
   },
   "superpowers": {
+    "quality": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "files": [
+        "skills/verification-before-completion/SKILL.md",
+        "skills/test-driven-development/SKILL.md"
+      ],
+      "adaptedInto": [
+        "workflows/code.md",
+        "scripts/verification.mjs"
+      ]
+    },
     "repository": "https://github.com/obra/superpowers",
     "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
     "files": [
@@ -63,6 +85,17 @@
     "reuseNotes": "licenses/复用对照.md"
   },
   "gsd-core": {
+    "quality": {
+      "commit": "f1a446b1f7ff41eec6b85bd1d95f77cb727ff7c9",
+      "files": [
+        "agents/gsd-verifier.md",
+        "gsd-core/templates/verification-report.md"
+      ],
+      "adaptedInto": [
+        "workflows/plan.md",
+        "scripts/review-output.mjs"
+      ]
+    },
     "repository": "https://github.com/open-gsd/gsd-core",
     "commit": "e46dad9802760b02a0e623065320d78c4c88fcef",
     "files": [
@@ -101,6 +134,19 @@
     "reuseNotes": "licenses/复用对照.md"
   },
   "gstack": {
+    "quality": {
+      "commit": "225af3000430af6e11444301a2f7144c9fbe424b",
+      "files": [
+        "qa-only/sections/exploratory.md",
+        "qa-only/sections/reporting.md",
+        "lib/qa-evidence.ts"
+      ],
+      "adaptedInto": [
+        "reviewers/independent.md",
+        "templates/panel.md",
+        "scripts/verification.mjs"
+      ]
+    },
     "repository": "https://github.com/garrytan/gstack",
     "commit": "6bcdf07b377de1a4a51e62b1bc225b0d377a8701",
     "files": [
