@@ -6,7 +6,7 @@
 - CR2 正确性与反例。逐个核对 C，跟踪输入到持久化和输出。尝试错误输入、重复执行、并发交错、失败恢复、资源生命周期和兼容路径。对照基线复现并尝试证伪。数据路径适用时使用 gstack 检查项：
   - TOCTOU races: check-then-set patterns that should be atomic `WHERE` + `update_all`
   - find-or-create without unique DB index — concurrent calls can create duplicates
-- CR3 工程质量。结合项目约定检查职责、重复、复杂度、接口兼容、依赖方向、异步阻塞和资源清理。接口变化时从真实调用方核实默认值、顺序、失败处理，关注多处重复维护同一规则或被迫了解内部状态的具体后果。使用 Superpowers 检查项：
+- CR3 工程质量。结合项目约定检查职责、重复、复杂度、接口兼容、依赖方向、异步阻塞和资源清理。接口变化时，从旧实现、真实调用方、测试和文档核实原有约束。检查新实现是否缩小可接受的输入范围、改变输出或失败行为，用同一旧调用对照验证。区分已确认支持、已确认排除和范围未定。获准的变更按新约定核实，已证实的违约照常报告，不因容易修复而降级。缺少依赖证据不能排除兼容要求。范围未定时先尝试兼顾新旧行为，能兼顾就把差异、影响和兼容建议写入 FIRST_PASS，不等待澄清。只有无法兼顾、确需用户决定的取舍才返回 QUESTION，列明具体问题、证据、选项、影响和推荐。关注默认值、顺序、失败处理，以及多处重复维护同一规则或被迫了解内部状态的具体后果。使用 Superpowers 检查项：
   - Does each file have one clear responsibility with a well-defined interface?
   - Are units decomposed so they can be understood and tested independently?
 - CR4 测试有效性。独立运行测试，追踪真实入口与断言。设想一个具体错误实现（如返回成功但漏写数据），指出哪条断言会因此失败。检查过度模拟、空洞断言、复用待测算法生成预期、只数内部调用而漏验结果。依据契约判断，勿一概排斥模拟。只读构造反例，不改产品或测试，不要求变异测试。
