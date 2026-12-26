@@ -110,6 +110,27 @@ test('评审问答合并转交，恢复保留角色，替换失联者及重启�
   assert.deepEqual(restarted.panel.members,{});
   panel('register',[identity('PR2','b')],true);
 });
+test('CR3 必须取舍时，真实待答问题阻止提交，恢复回答后同一评审者可以继续初审',ctx=>{
+  const {ok,fail,op,panel,update}=setup(ctx,'review-code');
+  panel('register',[identity('CR3')]);
+  const ask=['ask',op.id,'--roles=CR3','text','允许旧响应中缺省的字段改为 null 吗？'];
+  assert.match(fail(...ask,'接受新格式').error,/选项/);
+  assert.equal(ok('status').pendingQuestion,undefined);
+  const q=ok(...ask,'接受新格式','暂缓接入').pendingQuestion;
+  assert.deepEqual(q.roles,['CR3']);
+  const submit=bad=>panel('first',[first('CR3')],bad);
+  assert.match(submit(true).error,/待答/);
+  const resumed=ok('resume');
+  update(resumed.operation);
+  assert.deepEqual(resumed.pendingQuestion,q);
+  assert.match(submit(true).error,/待答/);
+  const reply=ok('answer',resumed.operation.id,q.id,'1');
+  assert.deepEqual(reply.answer.roles,['CR3']);
+  assert.equal(reply.answer.value,'接受新格式');
+  assert.equal(reply.pendingQuestion,undefined);
+  assert.match(reply.operation.panel.scope.D1,/接受新格式/);
+  assert.ok(submit(false).operation.panel.members.CR3.first);
+});
 test('单人旧报告不能提交，新版能恢复旧评审并保留历史',ctx=>{
   const {dir,op,fail,ok}=setup(ctx);
   const file=path.join(dir(),'task.json'),t=JSON.parse(fs.readFileSync(file));

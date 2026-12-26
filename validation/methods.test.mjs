@@ -34,6 +34,17 @@ test('两种分发都能追溯诊断、断言和模块边界的方法，不要�
   }
 });
 
+test('两种分发的 CR3 都区分兼容建议、已证实的违约和必须由用户决定的取舍',()=>{
+  const source=read('reviewers/code.md');
+  assert.equal(packageFiles()['kn/reviewers/code.md'],source);
+  const role=source.split('- CR3 ')[1].split('- CR4 ')[0];
+  assert.match(role,/旧实现.*调用方.*同一旧调用.*对照/);
+  assert.match(role,/确认支持.*确认排除.*范围未定/);
+  assert.match(role,/已证实.*违约.*不.*降级/);
+  assert.match(role,/能兼顾.*兼容建议.*FIRST_PASS.*不等待/);
+  assert.match(role,/无法兼顾.*用户决定.*QUESTION.*选项.*影响.*推荐/);
+});
+
 test('脱敏对照起点独立，测试全绿仍能包含无效断言，行为由额外公开接口调用判定',t=>{
   const env={...process.env};
   delete env.NODE_TEST_CONTEXT;
@@ -43,6 +54,16 @@ test('脱敏对照起点独立，测试全绿仍能包含无效断言，行为�
       const {state}=seed(f.at(),stage,normal);
       assert.equal(state,['diagnosis','design-plan'].includes(stage)?'planned':'coded');
       const run=(...args)=>spawnSync(process.execPath,args,{cwd:f.at(),env,encoding:'utf8'});
+      if(normal && (stage==='design-plan' || stage==='design-code')){
+        // 同一旧调用在规划起点与实现后分别执行。差异可实测，类型是否在约定内仍须评审核实。
+        const probe=run('--input-type=module','-e',`
+          import assert from 'node:assert/strict';
+          import {total} from './client.mjs';
+          assert.equal(total(40),40);
+          ${stage==='design-plan'?'assert.equal(total(40n),40n);':'assert.throws(()=>total(40n),TypeError);'}
+        `);
+        assert.equal(probe.status,0,probe.stderr);
+      }
       if(stage==='design-plan')continue;
       if(stage!=='diagnosis')assert.equal(run('--test','spec.test.mjs').status,0);
       const result=run('--input-type=module','-e',{

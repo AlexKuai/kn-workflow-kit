@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {compatible,startPanel,panelStep,aggregate} from '../../.agents/kn/scripts/panel.mjs';
+import {pendingQuestion} from '../../.agents/kn/scripts/questions.mjs';
 import {task,main,finding,plan,artifact,baseline} from './fixture.mjs';
 
 const exempt={decision:'not_applicable',reason:'单独 CLI',evidence:'仅命令行入口'};
@@ -70,6 +71,21 @@ test('[身份] 四人规划与五人代码固定分工，不得复用主会话�
   send('replace',{members:[member('PR1','fresh')]});
   assert.equal(p.members.PR1.first,undefined);
   assert.equal(p.replaced[0].agent,'agent-PR1');
+});
+
+test('CR3 有兼容建议但无用户取舍时，评审说明不产生待答问题或验证缺口',()=>{
+  const {t,p,review,send,result}=group('code');
+  const advice={key:'amount',level:'P3',location:'a.js:1',trigger:'省略数量',
+    evidence:'同一正整数输入旧调用返回原值，新调用抛错，支持范围未定',
+    impact:'使用该类型的调用可能中断',fix:'省略数量时直接返回原值'};
+  artifact(t,p.folder+'/run.txt','金额 40');
+  const runs=[{kind:'cli',entry:'金额',expected:'40',actual:'40',evidence:'run.txt'}];
+  review({CR3:[advice]},{CR3:{summary:'范围未定，已有兼容方案，无需提问'},CR5:{runs}});
+  send('reconcile',{});
+  const r=result();
+  assert.equal(pendingQuestion(t.op),undefined);
+  assert.deepEqual(r.gaps,[]);
+  assert.deepEqual(r.findings.map(f=>[f.key,f.level,f.roles]),[['amount','P3',['CR3']]]);
 });
 
 test('[仲裁] 同源合并后阻塞与建议冲突，显式裁定或保留缺口，禁止多数票覆盖',()=>{
