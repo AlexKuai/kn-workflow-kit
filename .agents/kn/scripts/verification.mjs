@@ -119,6 +119,7 @@ export function proofIntact(t){
   const last=t.reviews?.at(-1);
   if(!last?.proofs)return true;
   return last.phase==='code' && last.code===t.code && last.proofs.length>0 &&
+    (!last.target || last.target.fingerprint===t.head) &&
     last.proofs.every(ref=>intact(t,ref)) &&
     activeItems(t).every(v=>v.proof?.review===t.reviews.length && v.proof.code===t.code);
 }
@@ -179,7 +180,7 @@ export function validateChecks(p,row){
       check(match && Object.hasOwn(p.scope,c.ref) &&
         Number(match[2])>(match[1]==='R'?item.requirements:item.decisions),'不适用须引用移交之后的需求或决定 '+id);
     }
-    if(c.result==='fail')check(row.findings.some(f=>f.key===c.key && f.level!=='P3'),'实测失败必须引用本人报告的阻塞根因 '+id);
+    if(c.result==='fail')check(row.findings.some(f=>f.key===c.key && f.level!=='P3' && !f.outside),'实测失败必须引用本人报告的阻塞根因 '+id);
     if(c.result!=='pass')continue;
     if(row.role==='CR4' && p.quality)
       check(fields(c,['test','assertion','actual']) && exitStatus(c.exitCode),'须提供测试入口、断言、实际结果和退出状态 '+id);

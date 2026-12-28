@@ -6,6 +6,7 @@ import {requireAnswered} from './questions.mjs';
 import {reported} from './runtime.mjs';
 import {threadWindow} from './threads.mjs';
 import {planningScope,validatePlanFinding} from './convergence.mjs';
+import {reviewTarget} from './external.mjs';
 import {targets,activeItems,addVerification,validateBlocker,validateChecks,verifyItems} from './verification.mjs';
 
 const roles={plan:['PR1','PR2','PR3','PR4'],code:['CR1','CR2','CR3','CR4','CR5']};
@@ -14,7 +15,7 @@ const object=x=>x && typeof x==='object' && !Array.isArray(x);
 const validKey=k=>hasText(k) && /^[\p{L}\p{N}_.-]{1,100}$/u.test(k) && !(k in Object.prototype);
 const pathOf=(t,name)=>safePath(dirOf(t),name);
 
-export function startPanel(t,changes,legacy=false){
+export function startPanel(t,changes,legacy=false,current){
   const phase=t.op.action.slice(7);
   const plan=t.artifacts.findLast(a=>a.action==='plan');
   const body=fs.readFileSync(pathOf(t,plan.path),'utf8');
@@ -34,6 +35,7 @@ export function startPanel(t,changes,legacy=false){
     t.op.panel.propertyRequired=true;
   }
   if(phase==='code'){
+    t.op.panel.target=reviewTarget(t,changes,current);
     if(t.op.quality)t.op.panel.history=t.issues.filter(i=>i.phase==='code' && i.status==='closed')
       .map(({id,key,trigger,mechanism,proof})=>({id,key,trigger,mechanism,proof}));
     t.op.panel.verificationItems=activeItems(t).map(v=>({...v}));
@@ -127,7 +129,15 @@ function validateFindings(row){
   }
 }
 
-function validateCodeFinding(t,p,f,first){
+function validateCodeFinding(t,p,f,first,coverage){
+  if(f.outside!=null){
+    const {ref,reason}=f.outside;
+    check(p.target?.otherRefs.includes(ref) && hasText(reason) && Object.hasOwn(coverage,ref) &&
+      (f.location===p.scope[ref] || f.location.replace(/:\d+$/,'')===p.scope[ref]) &&
+      !f.id && !f.related && !f.relation && !f.regression && !f.verification &&
+      !t.issues.some(i=>i.key===f.key || i.id===f.key),'范围外提醒须引用已确认的其他工作及无关依据，不能代替旧项或验证');
+    return;
+  }
   const prior=t.issues.find(i=>i.id===f.id);
   const browser=prior?.browser || first.findings.some(i=>i.key===f.key && i.browser);
   validateBlocker(browser?{...f,browser:true}:f);
@@ -162,9 +172,10 @@ function validateFinal(t,p,member,row){
       check(hasText(row.withdrawn?.[f.key]),'阻塞降级须提供反证');
   }
   for(const f of row.findings){
+    if(f.outside!=null)check(!p.planning && p.quality && p.browserImpact,'仅代码复核支持范围外提醒');
     if(f.id!=null)check(p.old.includes(f.id),'无效旧问题编号');
     if(p.planning)validatePlanFinding(t,p,f);
-    else if(p.quality && p.browserImpact)validateCodeFinding(t,p,f,first);
+    else if(p.quality && p.browserImpact)validateCodeFinding(t,p,f,first,row.coverage);
     if(f.verification!=null)check(p.planning && f.level==='P3' && targets.includes(f.verification.target) &&
       hasText(f.verification.expected) && f.relation!=='regression','移交须为规划 P3 并注明 target 和 expected');
   }
@@ -218,7 +229,7 @@ export function panelStep(t,stage,input){
     const member=p.members[role];
     check(member && agent===member.agent && !member[stage],'角色身份不符或重复提交');
     validateFindings(row);
-    if(stage==='first')check(!row.findings.some(f=>f.id!=null || f.related!=null || f.relation!=null),'首次检查不交付历史问题');
+    if(stage==='first')check(!row.findings.some(f=>f.id!=null || f.related!=null || f.relation!=null || f.outside!=null),'初审不交付历史问题或范围外判断');
     else{
       check(member.first,'请先提交独立初审');
       validateFinal(t,p,member,row);
@@ -301,6 +312,7 @@ function collect(t,p){
   }
   for(const [key,list] of votes){
     const kinds=new Set(list.map(({f})=>!f?'resolved':
+      f.outside?'outside':
       f.verification?'verify':f.level!=='P3'?'block':
       ['duplicate','rejected'].includes(f.relation)?'duplicate':'advice'));
     if(!p.planning && p.quality && new Set(list.filter(v=>v.f?.regression)
@@ -351,7 +363,7 @@ export function aggregate(t,data,unavailable){
     if(!ar.complete)gaps.push('AR '+ar.gap);
     else verdicts=Object.fromEntries(conflicts.map(key=>[key,ar.verdicts[key]]));
   }
-  const findings=[],resolved={},duplicates=[],transfers=[];
+  const findings=[],resolved={},duplicates=[],transfers=[],outside=[];
   for(const [key,list] of votes){
     let chosen=list.toSorted((a,b)=>(a.f?.level??'Z').localeCompare(b.f?.level??'Z') ||
       Number(!!b.f?.regression)-Number(!!a.f?.regression) ||
@@ -369,6 +381,12 @@ export function aggregate(t,data,unavailable){
       }
     }
     if(chosen.f){
+      if(chosen.f.outside){
+        check(!p.old.includes(key) && !list.some(v=>v.f?.id || v.f?.relation==='regression'),
+          '不能合并历史问题为范围外提醒');
+        outside.push({...chosen.f,role:chosen.role});
+        continue;
+      }
       const {level,title,description,location,evidence,impact,fix}=chosen.f;
       const browser=list.some(v=>v.f?.browser);
       const {refs,trigger,beforeCode,requiredProperty,related,relation,reason,decision}=chosen.f;
@@ -428,6 +446,6 @@ export function aggregate(t,data,unavailable){
   const previous=Object.fromEntries(t.issues.filter(i=>p.old.includes(i.id))
     .map(i=>[i.id,{level:i.level,title:i.title||i.location}]));
   data.review={...p,findings,resolved,gaps,completedRoles,verdicts,previous,
-    ...(p.planning?{duplicates,transfers}:{duplicates,runs:cr5?.runs??[]})};
+    ...(p.planning?{duplicates,transfers}:{duplicates,outside,runs:cr5?.runs??[]})};
   return data.runtime.reviewers.map(m=>m.agent);
 }

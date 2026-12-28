@@ -88,6 +88,69 @@ test('CR3 有兼容建议但无用户取舍时，评审说明不产生待答问�
   assert.deepEqual(r.findings.map(f=>[f.key,f.level,f.roles]),[['amount','P3',['CR3']]]);
 });
 
+test('[外部变更] 只有证实不影响交付且来源匹配的复核发现可单列，旧项与验证失败不能规避',()=>{
+  const external=t=>{t.op.quality=true;t.externalChanges=[{source:'other',files:[{path:'a.js'}],details:[]}];};
+  const risk={...finding('导出'),location:'a.js:1',basis:'共享调用',mechanism:'未处理异常',highImpact:false};
+  const unrelated={...risk,outside:{ref:'C1',reason:'另一应用单独加载且没有共享依赖'}};
+  const {register,submit}=group('code',external);
+  register();
+  assert.throws(()=>submit('first','CR1',[unrelated]),/初审/);
+  submit('first','CR1',[risk]);
+  for(const bad of [{...unrelated,id:'F1'},{...unrelated,related:'F1'},{...unrelated,regression:{}},
+    {...unrelated,location:'a.js.bak:3'},{...unrelated,location:'task.js:1'},{...unrelated,relation:'regression'},
+    {...unrelated,verification:{}},
+    {...unrelated,outside:{ref:'P1',reason:'不适用'}},{...unrelated,outside:{ref:'C1',reason:''}}]){
+    assert.throws(()=>submit('final','CR1',[bad]),/旧|范围外/);
+  }
+  assert.throws(()=>submit('final','CR1',[unrelated],{coverage:{R1:'验收'}}),/范围外/);
+  submit('final','CR1',[{...unrelated,location:'a.js'}]);
+  const planGroup=group();
+  assert.throws(()=>planGroup.review({PR1:[risk]},{PR1:{findings:[unrelated]}}),/仅代码/);
+  const none=group('code');
+  none.p.quality=true;
+  assert.throws(()=>none.review({CR1:[risk]},{CR1:{findings:[unrelated]}}),/范围外/);
+  const old=group('code',t=>{
+    external(t);t.issues.push({phase:'code',key:'导出',status:'open',id:'F1',level:'P2'});
+  });
+  assert.throws(()=>old.review({CR1:[risk]},{CR1:{findings:[unrelated]}}),/旧项/);
+  const a=group('code',external);
+  a.review({CR1:[risk]},{CR1:{findings:[unrelated]}});
+  a.send('reconcile',{});
+  const result=a.result();
+  assert.equal(result.outside[0].outside.reason,unrelated.outside.reason);
+  assert.deepEqual(result.findings,[]);
+  const b=group('code',external);
+  b.review({CR1:[risk],CR2:[risk]},{CR1:{findings:[unrelated]}});
+  b.send('reconcile',{});
+  assert.deepEqual(b.p.conflicts,['导出']);
+  b.arbitrate({'导出':{choice:'CR2',evidence:'共享接口实际中断'}});
+  assert.equal(b.result().findings[0].level,'P2');
+});
+
+test('[外部变更] 已确认的其他工作仍需覆盖当前关键入口，不能省略网页要求或已有验证',()=>{
+  const a=group('code',t=>{
+    t.op.quality=true;
+    t.externalChanges=[{source:'other',files:[{path:'a.js'}],details:[]}];
+    t.verificationItems=[
+      {id:'V1',target:'api',requirements:1,decisions:0},
+      {id:'V2',target:'playwright',requirements:1,decisions:0},
+      {id:'V3',target:'library',requirements:0,decisions:0}
+    ];
+  });
+  a.register(undefined,{targets:['cli','playwright']});
+  assert.deepEqual(a.p.target.otherRefs,['C1']);
+  assert.deepEqual(a.p.targets,['cli','playwright','api']);
+  assert.equal(a.p.browserImpact.required,true);
+  const b=group('code',t=>{
+    t.op.quality=true;
+    t.issues.push({phase:'plan',id:'F2',status:'open',level:'P1'});
+  });
+  b.register();
+  assert.deepEqual(b.p.old,['F2']);
+  b.submit('first','CR1',[{...finding(),browser:true}]);
+  assert.throws(()=>b.submit('final','CR1',[{...finding(),level:'P3'}]),/降级/);
+});
+
 test('[仲裁] 同源合并后阻塞与建议冲突，显式裁定或保留缺口，禁止多数票覆盖',()=>{
   const {review,send,result,p,arbitrate}=group();
   review({PR1:[finding('A')],PR2:[finding('B','P3')],PR3:[finding('B','P3')]});

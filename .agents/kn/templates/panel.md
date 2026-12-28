@@ -26,6 +26,8 @@ CR5 的 first 成员对象另须包含独立判断，例如 `"browserImpact":{"d
 
 ## final
 
+仅代码评审复核阶段，若已用调用路径和验证结果证实某个新问题完全独立于本任务，可以在该 finding 中附 `"outside":{"ref":"C2","reason":"独立应用入口，核实未共用模块、接口或数据，原因及证据…"}`。ref 必须属于 panel.target.otherRefs，本人 coverage 必须覆盖对应 C 项。location 填该项的项目相对路径，可追加冒号和行号。仍提交实际级别、触发和证据。不得关联旧项、退役验证、移交验证或提交 regression。来源本身不是无关证据。初审不写 outside。无法核实且影响验收时报告具体缺口，影响公共行为时照常提交阻塞。复核有分歧时交由 AR 按现有规则裁定，已证实无关的发现只在第七节单列。
+
 ```json
 {"members":[{"role":"CR5","agent":"实际子线程ID","summary":"复核结论和运行条件","complete":true,"coverage":{"R1":"需求与实测对照","P1":"核对规划第一行","C1":"文件和实际调用路径"},"findings":[],"resolved":{"F1":"原复现步骤、现有行为和证据"},"runs":[{"kind":"cli","entry":"node a.js 2","expected":"4","actual":"4，退出 0","evidence":"cli.txt"}]}]}
 ```

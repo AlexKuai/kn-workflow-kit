@@ -5,7 +5,8 @@ import {beginAuto,advanceAuto} from './auto-plan.mjs';
 import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from './explore.mjs';
 import {recordConvergence} from './convergence.mjs';
 import {decisionSummary} from './guidance.mjs';
-import {renderReview,renderArchive} from './review-output.mjs';
+import {renderReview,renderArchive,outsideLines} from './review-output.mjs';
+import {confirmChanges,describeTarget} from './external.mjs';
 import {renderCoverage} from './explore-output.mjs';
 import {implementation,checkArchive,planChecks,verificationSummary} from './verification.mjs';
 import { startPanel, panelStep, aggregate } from './panel.mjs';
@@ -75,6 +76,7 @@ function resume(t) {
     // Rotate both the operation ID and writable paths on takeover.
     openOperation(target,was.action,was.input,{digest:was.base,web:was.web},was);
     Object.assign(target.op,{previous:was.id,notes:was.notes,resumed:now()});
+    if(was.action==='code' && inspect(target).drift)target.op.needsConfirmation=true;
     if(was.consultant)target.op.consultant=was.consultant;
     if(was.action.startsWith('review-')){
       if(was.panel)target.op.panel=was.panel;
@@ -103,8 +105,7 @@ function start(t,action,text) {
     t.verificationItems=active.verificationItems;
   }
   if (env.drift) {
-    check(process.env.KN_ACCEPT_CHANGES === snap.digest,'发现工作区变化，确认归属后携带当前 fingerprint 重试');
-    if(action!=='explore')t.decisions.push('工作区变更已确认 ' + now() + ' ' + JSON.stringify(env.external.map(x=>x.path)));
+    confirmChanges(t,env,action);
     setHead(t,snap);
   }
   if(planning)text=planningInput(t,text);
@@ -118,7 +119,7 @@ function start(t,action,text) {
     }
   }else if(action!=='explore')delete t.autoPlan;
   openOperation(t,action,text,snap);
-  if(action.startsWith('review-'))startPanel(t,env.changes);
+  if(action.startsWith('review-'))startPanel(t,env.changes,false,snap.files);
   save(t,'begin',{action,input:text,id:t.op.id});
   return result(t,{started:true});
 }
@@ -170,6 +171,8 @@ function unavailable(t) {
 
 function reviewReport(t,data,notes){
   const last=t.reviews.at(-1);
+  if(data.review.target)last.target=data.review.target;
+  if(data.review.outside?.length)last.outside=data.review.outside;
   if(data.review.planning)recordConvergence(t,data);
   const items=data.review.verificationItems??t.verificationItems??[];
   const reviewMarkdown=renderReview(data.review,last,items);
@@ -268,7 +271,10 @@ function stop(t,action) {
       '工作区已变化或仍有阻塞问题，请重新验证');
     const suggestions = t.issues.filter(i=>i.level==='P3' && i.status !== 'closed');
     const counts=verificationSummary(t.verificationItems);
+    const last=t.reviews.at(-1);
+    const target=describeTarget(last?.target);
     const summary = ['# '+t.title,'任务 '+t.id+'，共 '+t.round+' 轮',
+      ...(target?[target]:[]),...outsideLines(last),
       '关键行为 '+counts.critical+'，回归 '+counts.regression+'，保留建议 '+suggestions.length+' 项。',
       '## 交付记录',...t.artifacts.map(a=>'- ['+a.path+']('+a.path+')'),
       '## 保留建议',...suggestions.map(i=>'- '+i.id+' '+i.location+' '+i.fix),
@@ -290,6 +296,22 @@ function stop(t,action) {
 
 function run() {
   const t = mine();
+  if(cmd==='confirm'){
+    const op=currentOp(t);
+    check(op.action==='code' && op.needsConfirmation,'没有待核实的实现检查点变化');
+    const env=inspect(t);
+    check(!env.planChanged,'规划已变化，先恢复并重新规划');
+    if(env.drift){
+      confirmChanges(t,env,'resume');
+      setHead(t,env.current);
+      op.base=env.current.digest;
+    }
+    delete op.needsConfirmation;
+    save(t,'confirm',{id:op.id});
+    return result(t,{confirmed:true});
+  }
+  if(t?.op?.needsConfirmation)
+    check(!['checkpoint','finish','restart'].includes(cmd),'请先核实实现检查点后的变化，再继续工作');
   if(cmd==='advisor'){
     const op=currentOp(t),env=inspect(t);
     check(!invalidPlan(t,env) && env.current.digest===op.base,'顾问分析依据变化，请先恢复或重启');
@@ -329,15 +351,14 @@ function run() {
     const env=inspect(t);
     check(!invalidPlan(t,env),'规划发生变化，请先恢复并明确重建依据');
     const snap=env.current;
-    check(snap.digest === (t.head??old.base) || process.env.KN_ACCEPT_CHANGES === snap.digest,
-      '先确认工作区变化，携带当前 fingerprint 重试');
+    if(env.drift)confirmChanges(t,env,'restart');
     if(snap.digest!==old.base)invalidateAdvisor(t);
     if(old.action==='explore' && env.drift)t.state=view({...t,op:null},env).state;
-    if(t.baseline)setHead(t,snap);
+    setHead(t,snap);
     openOperation(t,old.action,old.input,snap,old);
     if(old.consultant)t.op.consultant=snap.digest===old.base?old.consultant:
       {...old.consultant,status:'unavailable',gap:'工作区已变化，原 EA 依据失效'};
-    if(old.action.startsWith('review-'))startPanel(t,env.changes);
+    if(old.action.startsWith('review-'))startPanel(t,env.changes,false,snap.files);
     t.op.notes = old.notes;
     save(t,'restart',{old,reason});
     return result(t,{started:true});
