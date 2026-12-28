@@ -23,6 +23,7 @@ test('自动规划的移交、两条建议、复用与关闭均按最终评审�
   const moves=Array.from({length:6},(_,i)=>({...finding(i,'P3'),verification:{target:'cli',expected:'结果 '+i}}));
   const first=s.finish(report(moves));
   const md=check(s,first,[]);
+  assert.match(md,/完整评审 · 本轮首次规划评审[\s\S]*评审已完成.*4\/4[\s\S]*可进入实现/);
   assert.match(md,/非阻塞建议（0）\n\n无/);
   assert.match(md,/V6.*结果 5/);
   s.ok('review-plan');
@@ -31,17 +32,30 @@ test('自动规划的移交、两条建议、复用与关闭均按最终评审�
   const before=archive(s,second.completed);
   assert.equal(second.decisionSummary.command,'$kn-plan');
   assert.match(second.decisionSummary.markdown,/可以进入实现.*[\s\S]*2 项.*建议/);
+  assert.match(second.decisionSummary.markdown,/4\/4.*0 项阻塞.*建议先处理 F1「输入边界 1」、F2.*直接实现/);
   assert.doesNotMatch(before,/⭐|\$kn-plan|decisionSummary/);
   const reuse=s.ok('auto-plan');
   assert.equal(reuse.reviewMarkdown,second.reviewMarkdown);
   assert.equal(reuse.autoPlan.reviews,0);
   assert.equal(reuse.decisionSummary.command,'$kn-code');
   assert.match(reuse.decisionSummary.reason,/复用/);
+  assert.match(reuse.decisionSummary.action,/保留.*建议.*实现/);
   assert.deepEqual(s.ok('status').decisionSummary,reuse.decisionSummary);
   assert.equal(archive(s,second.completed),before);
   s.ok('review-plan');
   const third=s.finish(report([],{resolved:{F1:'已核验一',F2:'已核验二'}}));
   assert.match(check(s,third,[]),/F2.*已解决.*已核验二/);
+});
+
+test('仅代码建议时说明可直接归档并推荐修订，状态查询与菜单一致',ctx=>{
+  const s=sandbox(ctx);
+  s.doPlan();s.doCode();
+  s.ok('review-code');
+  const out=s.finish(report([finding(2,'P3')]));
+  assert.match(out.decisionSummary.markdown,/可以归档[\s\S]*5\/5.*0 项阻塞.*建议先处理 F1「输入边界 2」.*直接归档/);
+  assert.equal(out.decisionSummary.command,'$kn-code');
+  assert.ok(out.next.some(i=>i.command==='$kn-done' && !i.recommended));
+  assert.deepEqual(s.ok('status').decisionSummary,out.decisionSummary);
 });
 
 test('多次代码评审使用同一固定字段，位置、证据、角色和验证入口可追溯',ctx=>{
@@ -77,7 +91,12 @@ test('恢复后评审不可用时展示已知缺口，不能输出通过',ctx=>{
   const md=check(s,r,[]);
   assert.match(md,/评审未完成/);
   assert.match(md,/固定评审者.*0\/4/);
+  assert.match(md,/六、规划可实施性与收敛分析[\s\S]*评审未完成.*0\/4/);
   assert.match(md,/评审范围与缺口[\s\S]*无法委派/);
+  s.ok('review-plan');
+  const retried=s.finish(report());
+  assert.match(retried.reviewMarkdown,/此前.*缺口.*无法复用/);
+  assert.equal(retried.decisionSummary.command,'$kn-code');
 });
 
 test('首屏区分本轮新增、历史未决和验证缺口，状态查询不改写报告或任务',ctx=>{

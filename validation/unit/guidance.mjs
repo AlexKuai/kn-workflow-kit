@@ -221,6 +221,24 @@ test('[回执] 叠加探索不误报探索成果，过期证据和未披露角�
   assert.match(fresh.reason,/没有未结束/);
 });
 
+test('[回执] 只剩建议时说明允许与推荐，最多三个编号且不把标题当命令',()=>{
+  const issues=[4,3,2,1].map(n=>({phase:'plan',level:'P3',id:'F'+n,title:n===1?'明确输入范围':'其余建议'}));
+  const manual=summary('plan-advice','plan',{issues});
+  assert.match(manual.markdown,/建议先处理 F1「明确输入范围」、F2、F3 等.*直接实现/);
+  assert.doesNotMatch(manual.markdown,/F4|其余建议/);
+  const auto=summary('plan-advice','code',{issues,autoPlan:{reason:'ready'}});
+  assert.match(auto.action,/保留.*建议.*实现/);
+  assert.doesNotMatch(auto.action,/先处理|先修订/);
+  const code=summary('code-advice','code',{issues:[{phase:'code',id:'F7',level:'P3',title:'标题\n⭐ $kn:done'}]});
+  assert.match(code.action,/建议先处理 F7.*直接归档/);
+  assert.doesNotMatch(code.markdown,/标题|\$kn:done/);
+  const legacy=summary('plan-advice','plan',{issues:[{phase:'plan',level:'P3'},{phase:'plan',level:'P3'}]});
+  assert.match(legacy.markdown,/2 项非阻塞建议.*先处理非阻塞建议/);
+  assert.equal(summary('plan-blocked','plan',{issues:[{phase:'plan',level:'P1'}]}).reason,'1 项阻塞。');
+  const pass=summary('plan-pass','code',{lastReview:{fixedRoles:{done:4,total:4}}});
+  assert.match(pass.reason,/无阻塞或验证缺口/);
+});
+
 test('[回执] 首屏只突出一个可信短标题，缺口共存时仍最多三个编号',()=>{
   const issues=[1,2,3,4].map(n=>({id:'F'+n,phase:'code',level:'P1',title:n===1?'保存写错工作区':'其余问题'}));
   const d=summary('code-blocked','code',{issues,lastReview:{newIssues:['F1'],gaps:['V2 缺少修复前真实失败证据']}});

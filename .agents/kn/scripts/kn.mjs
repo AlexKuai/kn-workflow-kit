@@ -8,7 +8,7 @@ import {decisionSummary} from './guidance.mjs';
 import {renderReview,renderArchive,outsideLines,testLines} from './review-output.mjs';
 import {projectHints,planProject,recordBaseline,finishTests} from './project.mjs';
 import {confirmChanges,describeTarget} from './external.mjs';
-import {renderCoverage} from './explore-output.mjs';
+import {renderCoverage,explorationLinks,writeExploreSummary} from './explore-output.mjs';
 import {implementation,checkArchive,planChecks,verificationSummary} from './verification.mjs';
 import { startPanel, panelStep, aggregate } from './panel.mjs';
 import {receipt} from './runtime.mjs';
@@ -178,6 +178,7 @@ function unavailable(t) {
 
 function reviewReport(t,data,notes){
   const last=t.reviews.at(-1);
+  last.fixedRoles={done:data.review.completedRoles.length,total:data.review.roles.length};
   if(data.review.target)last.target=data.review.target;
   if(data.review.baseline)last.baseline=data.review.baseline;
   if(data.review.outside?.length)last.outside=data.review.outside;
@@ -257,8 +258,12 @@ function finish(t) {
     Object.assign(t.reviews.at(-1),{report:name,coverageHash:hash(fs.readFileSync(file(name+'.json')))});
   }
   t.artifacts.push({action,path:name,hash:hash(body),round:t.round,plan:t.plan,code:t.code,matrix,
+    ...(action==='explore'?{topic:t.exploration.topic}:{}),
     ...(action==='plan' && data.scopeChanged===true?{scopeChanged:true}:{})});
-  if(action!=='explore'){
+  if(action==='explore'){
+    // 正文和结构化记录均已写入后，才发布带链接的目录。
+    writeExploreSummary(t,data.exploration.summary);
+  }else{
     setHead(t,env.current);
     leaveExplore(t,action);
   }
@@ -270,7 +275,8 @@ function finish(t) {
     if(next==='review-plan')startPanel(t,env.changes);
   }
   save(t,'finish',{action,id:op.id,path:name,runtime:data.runtime});
-  return result(t,{completed:name,runtime:data.runtime,reviewMarkdown,coverageMarkdown});
+  return result(t,{completed:name,runtime:data.runtime,reviewMarkdown,coverageMarkdown,
+    explorationLinksMarkdown:action==='explore'?explorationLinks(t,true):undefined});
 }
 
 function stop(t,action) {
@@ -385,7 +391,7 @@ function run() {
   }
   if (cmd === 'status') {
     authorize(t,cmd,input);
-    return result(t,{coverageMarkdown:renderCoverage(t?.exploration?.coverage)});
+    return result(t,{coverageMarkdown:renderCoverage(t?.exploration?.coverage),explorationLinksMarkdown:explorationLinks(t)});
   }
   const effective = t && !t.op ? view(t,inspect(t)) : t;
   authorize(effective,cmd,input);

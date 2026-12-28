@@ -57,10 +57,11 @@ export function planningScope(t,body){
   const history=t.issues.filter(i=>i.phase==='plan' && i.status==='closed')
     .map(({id,key,location,impact,proof})=>({id,key,location,impact,proof}));
   const full=reason=>({mode:'full',reason,history,carry:{}});
-  const last=t.reviews.findLast(r=>r.phase==='plan' && r.round===t.round &&
-    !r.gaps?.length && r.outcome!=='incomplete');
-  if(!last)return full('本轮尚无完整评审');
-  if(/全面|全量|完整重评|完整评审|full review/i.test(t.op.input))return full('用户要求全审');
+  const prior=t.reviews.filter(r=>r.phase==='plan' && r.round===t.round);
+  if(!prior.length)return full('本轮首次规划评审');
+  if(/全面|全量|完整重评|完整评审|full review/i.test(t.op.input))return full('用户要求全面复评');
+  const last=prior.findLast(r=>!r.gaps?.length && r.outcome!=='incomplete');
+  if(!last)return full('此前评审存在缺口，无法复用');
   const plans=t.artifacts.filter(a=>a.action==='plan');
   if(plans.some(a=>a.plan>last.plan && a.scopeChanged))return full('需求或范围发生实质变化');
   try{

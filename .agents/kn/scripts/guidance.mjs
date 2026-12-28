@@ -103,11 +103,17 @@ export function nextCommands(task,{active=task,inspection={},paused=false,hasTas
 }
 
 // 摘要最多列三个编号。只摘录首要问题的单行短标题，不展开日志、命令或 Markdown。
-function blockerSummary(blockers,added){
-  const top=blockers.toSorted((a,b)=>a.level.localeCompare(b.level)||Number(a.id.slice(1))-Number(b.id.slice(1))).slice(0,3);
-  const title=top[0].title;
+function shortIssue(item,first){
+  const title=item.title;
   const showTitle=typeof title==='string' && /^[\p{L}\p{N} ，。·-]{1,28}$/u.test(title) && !/[FV]\d+/.test(title);
-  const ids=items=>items.map(i=>i===top[0] && showTitle?i.id+'「'+title+'」':i.id).join('、');
+  return item===first && showTitle?item.id+'「'+title+'」':item.id;
+}
+const topIssues=items=>items.filter(i=>/^F\d+$/.test(i.id))
+  .toSorted((a,b)=>a.level.localeCompare(b.level)||Number(a.id.slice(1))-Number(b.id.slice(1))).slice(0,3);
+function blockerSummary(blockers,added){
+  const top=topIssues(blockers);
+  if(!top.length)return blockers.length+' 项阻塞';
+  const ids=items=>items.map(i=>shortIssue(i,top[0])).join('、');
   const groups=added?[
     ['本轮新增',top.filter(i=>added.includes(i.id))],
     ['历史未决',top.filter(i=>!added.includes(i.id))]
@@ -137,11 +143,14 @@ function reviewDecision(r,command){
   const issues=r.issues??[];
   const blockers=issues.filter(i=>i.level!=='P3' && (!plan || i.phase==='plan'));
   const suggestions=issues.filter(i=>i.level==='P3' && i.phase===phase);
+  const advice=r.state.endsWith('-advice');
   const gaps=last.gaps??[];
   const reasons=[];
   if(r.autoPlan?.existing)reasons.push('复用上次结论，本次没有重新评审');
+  if(advice && last.fixedRoles)reasons.push('固定评审者完成 '+last.fixedRoles.done+'/'+last.fixedRoles.total);
   if(r.autoPlan?.reason==='limit')reasons.push('已达 '+r.autoPlan.reviews+' 次自动评审上限');
   if(blockers.length)reasons.push(blockerSummary(blockers,last.newIssues));
+  else if(advice)reasons.push('0 项阻塞');
   if(last.unavailable)reasons.push('独立评审不可用');
   if(!plan && last.baseline?.result==='existing')reasons.push('保留已核实的已有失败');
   if(gaps.length)reasons.push(gapSummary(gaps,blockers.length<3));
@@ -163,10 +172,15 @@ function reviewDecision(r,command){
       gaps.some(g=>g.includes('playwright')||g.includes('Playwright'))?'确认浏览器可用后重新评审。':'补齐缺口后重新评审。';
     return ['🟠 '+name+'评审未完成，暂时'+stop,reason,action];
   }
-  const advice=r.state.endsWith('-advice');
   const title=(advice?'🟡 ':'🟢 ')+name+'评审通过，'+(plan?'可以进入实现':'可以归档');
-  if(plan)return [title,reason,command==='plan'?'建议先完善规划，也可以直接实现。':'按当前规划开始实现。'];
-  return [title,reason,command==='code'?'建议先改进实现，也可以直接归档。':'归档交付记录并解除绑定。'];
+  if(advice){
+    if(plan && command==='code')return [title,reason,'自动规划已就绪，保留非阻塞建议，按当前规划开始实现。'];
+    const top=topIssues(suggestions);
+    const ids=top.map(i=>shortIssue(i,top[0])).join('、');
+    const action=ids?'建议先处理 '+ids+(suggestions.length>top.length?' 等':''):'建议先处理非阻塞建议';
+    return [title,reason,action+(plan?'，也可以保留建议直接实现。':'，也可以保留建议直接归档。')];
+  }
+  return [title,reason,plan?'按当前规划开始实现。':'归档交付记录并解除绑定。'];
 }
 
 function currentDecision(r,command){

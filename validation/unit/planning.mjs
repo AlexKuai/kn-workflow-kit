@@ -71,6 +71,16 @@ test('完整建议和移交可就绪，缺口优先且不消耗完整评审次�
   }
 });
 
+test('完整评审区分本轮首次、已有缺口和用户主动要求',()=>{
+  const t=task();
+  t.reviews.push({phase:'plan',round:0,outcome:'pass'},{phase:'code',round:1,outcome:'pass'});
+  assert.equal(planningScope(t,'').reason,'本轮首次规划评审');
+  t.reviews.push({phase:'plan',round:1,gaps:['缺少复核'],outcome:'blocked'});
+  assert.match(planningScope(t,'').reason,/此前.*缺口.*无法复用/);
+  t.op.input='完整重评';
+  assert.equal(planningScope(t,'').reason,'用户要求全面复评');
+});
+
 test('[基线] 仅继承未修改章节，逐级检查矩阵和评审证据并拒绝循环引用',()=>{
   const t=task();
   const first=baseline(t,'# 要求\n精度\n## 示例\n1');

@@ -5,7 +5,6 @@ import {reported} from './runtime.mjs';
 import {threadWindow} from './threads.mjs';
 import {requireAnswered} from './questions.mjs';
 import {validId} from './domains.mjs';
-import {renderCoverage} from './explore-output.mjs';
 
 const texts=values=>Array.isArray(values) && values.every(hasText);
 const folder=t=>'explorations/e'+t.exploration.version;
@@ -113,11 +112,7 @@ export function archiveTopic(t,data){
   const base=folder(t);
   const seq=String(e.topics+1).padStart(3,'0');
   const path=base+'/topics/'+seq+'.md';
-  const list=items=>items.length?items.map(s=>'- '+s).join('\n'):'无';
-  const content=['# 探索 e'+e.version,summary,'## 已确认的需求',list(next),'## 规划前待解决',list(gaps),
-    renderCoverage(coverage)].filter(Boolean).join('\n\n')+'\n';
   if(sources.length)write(safePath(dirOf(t),base,'research',seq+'.json'),sources);
-  write(safePath(dirOf(t),base,'summary.md'),content);
   Object.assign(e,{topics:e.topics+1,topic,latest:path,summary:base+'/summary.md',pending:next,gaps,coverage,followUp});
   return path;
 }
