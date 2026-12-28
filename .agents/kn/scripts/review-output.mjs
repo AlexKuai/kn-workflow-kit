@@ -1,4 +1,5 @@
 import {verificationSummary} from './verification.mjs';
+import {describeTarget} from './external.mjs';
 
 // 只排版已裁定的评审，不重新判级。外部文本不能插入标题、表格行或链接。
 const text=value=>String(value??'未记录').trim().replace(/[\r\n]+/g,' ／ ')
@@ -90,6 +91,11 @@ function actual(r){
   return lines.join('\n');
 }
 
+export function outsideLines(review){
+  return (review?.outside??[]).map(f=>'- 范围外提醒 · '+text(f.location)+' · '+text(f.title||f.impact)+
+    ' · '+text(f.evidence)+' · 不影响交付的依据 · '+text(f.outside.reason)+' · 建议 '+text(f.fix));
+}
+
 function scope(r,gaps){
   const counts=[];
   for(const [key,label] of Object.entries({R:'需求',D:'决定',P:'规划行',M:'测试矩阵行',C:'变更文件'})){
@@ -97,6 +103,7 @@ function scope(r,gaps){
     if(n)counts.push(label+' '+n);
   }
   const lines=['- 范围 · '+(counts.join('、')||'未记录')];
+  lines.push(...outsideLines(r));
   const carried=Object.keys(r.planning?.carry??{}).length;
   if(carried)lines.push('- 未变范围沿用上次覆盖依据 '+carried+' 项');
   for(const [key,v] of Object.entries(r.verdicts??{}))lines.push('- 仲裁 '+text(key)+' · '+text(v.choice)+' · '+text(v.evidence));
@@ -123,6 +130,9 @@ export function renderReview(r,last,items){
     ...(r.quality?['| 关键行为已验证 | '+counts.critical+' |','| 回归已验证 | '+counts.regression+' |']:[]),
     '| 移交验证通过 | '+(active?verified+'/'+active:'无适用项')+' |','| 评审缺口 | '+gaps.length+' |'
   ];
+  const target=describeTarget(r.target);
+  if(target)summary.push('',target);
+  if(r.outside?.length)summary.push('','另有 '+r.outside.length+' 项范围外提醒，见第七节。');
   if(r.quality && counts.pending.length)summary.push('','待核实 '+counts.pending.join('、')+(plan?'，随规划交给实现。':'，完成核实后方可归档。'));
   if(gaps.length){
     const pending=r.old.filter(id=>!r.resolved?.[id] && !findings.some(f=>f.id===id));

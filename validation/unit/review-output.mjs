@@ -8,6 +8,16 @@ const issue=(id,level)=>({id,level,location:'规划第 2 节',description:'超�
   trigger:'超过上限',evidence:'结果为负',impact:'金额错误',fix:'限制上限',roles:['PR1','PR2'],
   beforeCode:'必须先约定边界',requiredProperty:'拒绝溢出'});
 
+test('[回执] 同版复评展示变更来源，单列范围外提醒并转义路径与证据',()=>{
+  const target={number:3,files:2,batches:[1],counts:{task:1,other:1}};
+  const outside=[{location:'a.js',impact:'不兼容',evidence:'独立命令\n## 假章节',outside:{reason:'独立工具'},fix:'单独修复'}];
+  const md=renderReview({...review,planning:undefined,findings:[],outside,target},
+    {...last,phase:'code',outcome:'pass'},[]);
+  assert.match(md,/代码评审第 3 次.*本任务 1 个文件.*其他工作 1 个文件/);
+  assert.match(md,/范围外提醒.*独立工具/);
+  assert.equal(md.match(/^## /gm).length,7);
+});
+
 test('[回执] 按严重性和编号数值排序，规划阻塞和建议分节且字段固定',()=>{
   const findings=['F10P2','F3P3','F12P0','F2P2','F4P1'].map(s=>issue(s.slice(0,-2),s.slice(-2)));
   const md=renderReview({...review,findings},last,[]);

@@ -26,10 +26,10 @@ function sandbox(ctx,plugin){
     }
   };
   if(!plugin)install();
-  let session='one', op, dir, accept='';
+  let session='one', op, dir, accept='', changeInfo='',git=false;
   const cli=plugin?path.join(plugin,'kn/scripts/kn.mjs'):'.agents/kn/scripts/kn.mjs';
   function options(id) {
-    const env={...process.env,KN_ACCEPT_CHANGES:accept};
+    const env={...process.env,KN_ACCEPT_CHANGES:accept,KN_CHANGE_INFO:changeInfo};
     // 清除宿主会话和搜索路径，Windows 环境变量名不区分大小写。
     for(const key of Object.keys(env)) {
       if(['PATH','KN_SESSION_ID','CODEX_THREAD_ID','CODEX_SESSION_ID','CODEX_HOME','CODEX_SQLITE_HOME',
@@ -37,7 +37,7 @@ function sandbox(ctx,plugin){
     }
     env.CODEX_HOME=at('.codex','home');
     Object.assign(env,typeof id==='string'?{KN_SESSION_ID:id}:id);
-    env.PATH=at('missing-git');
+    env.PATH=git?process.env.PATH:at('missing-git');
     return {cwd,windowsHide:true,encoding:'utf8',env};
   }
   function concurrent(id,...args) {
@@ -88,7 +88,7 @@ function sandbox(ctx,plugin){
       ...(op.action==='review-code' && ['P0','P1'].includes(f.level) && !f.regression?
         {regression:{target:entry,initial:'余额为零',expected:'保留精度',unchanged:'其余记录不变',
           failure:{method:'review',entry:'输入 0.05',actual:'输出 0',exitCode:0}}}:{})}));
-    const first=ids.map((id,i)=>({...id,summary:'独立检查',browserImpact:id.role==='CR5'?browserImpact:undefined,findings:i?[]:findings.map(({id,...f})=>f)}));
+    const first=ids.map((id,i)=>({...id,summary:'独立检查',browserImpact:id.role==='CR5'?browserImpact:undefined,findings:i?[]:findings.map(({id,outside,...f})=>f)}));
     error=send('first',{members:first});
     if(error)return error;
     const runs=[];
@@ -120,6 +120,9 @@ function sandbox(ctx,plugin){
   function doPlan(){ok('plan','首次需求');return finish();}
   function doCode(){ok('code');return finish();}
   return {at,ok,fail,install,finish,doPlan,doCode,concurrent,write:(p,s)=>fs.writeFileSync(at(p),s),
-    bind:s=>session=s,accept:s=>accept=s,dir:()=>dir};
+    bind:s=>session=s,withGit:()=>git=true,dir:()=>dir,
+    accept:(fingerprint,info={source:'task',method:'answer',note:'用户确认整批纳入任务'})=>{
+      accept=fingerprint;changeInfo=JSON.stringify(info);
+    }};
 }
 export {issue,main,report,sandbox};

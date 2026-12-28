@@ -10,4 +10,5 @@ import './verification.mjs';
 import './support.mjs';
 import './runtime.mjs';
 import './storage.mjs';
+import './external.mjs';
 import './install.mjs';

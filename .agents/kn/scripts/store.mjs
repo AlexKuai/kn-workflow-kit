@@ -8,6 +8,7 @@ import {proofIntact,verificationSummary} from './verification.mjs';
 import { nextCommands } from './guidance.mjs';
 import { hints, receipt } from './runtime.mjs';
 import {advisorInput} from './advisor.mjs';
+import {gitHint,gitPosition} from './external.mjs';
 import { pendingQuestion } from './questions.mjs';
 import { isTaskId, nextId, taskLabel } from './naming.mjs';
 import { config } from './config.mjs';
@@ -89,6 +90,7 @@ export function initBaseline(t){
   write(safePath(dirOf(t),'baseline','index.json'),snap);
   t.baseline = snap.digest;
   t.head = snap.digest;
+  t.gitPosition=gitPosition()??null;
   t.headFile = 'baseline/index.json';
 }
 export function save(t,event,details={}) {
@@ -113,7 +115,7 @@ export function inspect(t) {
     const drift=!!t.op && current.digest!==t.op.base;
     const external=drift?changes(read(safePath(dir,t.headFile)),current)
       .map(item=>({...item,original:null})):[];
-    return {current,drift,planChanged:false,external,changes:[]};
+    return {current,drift,planChanged:false,external,changes:[],gitHint:drift?gitHint(t.gitPosition,external):undefined};
   }
   const baseline = read(safePath(dir,'baseline/index.json'));
   const head = read(safePath(dir,t.headFile));
@@ -126,11 +128,13 @@ export function inspect(t) {
   const planChanged=parts.some((a,i)=>a.hash!==hashes[i]);
   const changedPlanHash=planChanged?hash(JSON.stringify(hashes)):undefined;
   const evidenceChanged=['code-pass','code-advice'].includes(t.state) && !proofIntact(t);
-  return {current,planChanged,changedPlanHash,evidenceChanged,drift:current.digest !== t.head,
-    external:changes(head,current),changes:changes(baseline,current)};
+  const drift=current.digest!==t.head,external=changes(head,current);
+  return {current,planChanged,changedPlanHash,evidenceChanged,drift,external,
+    gitHint:drift?gitHint(t.gitPosition,external):undefined,changes:changes(baseline,current)};
 }
 export function setHead(t,snap) {
   t.head = snap.digest;
+  t.gitPosition=gitPosition()??null;
   t.headFile = 'checkpoints/tree-' + snap.digest + '.json';
   write(safePath(dirOf(t),t.headFile),snap);
 }
@@ -165,7 +169,8 @@ export function result(t,extra={}) {
     web:t ? t.web || inspection.current.web : undefined,
     ...(inspection && {changes:inspection.changes,planChanged:inspection.planChanged,
       ...(inspection.evidenceChanged && {evidenceChanged:true}),
-      ...(inspection.drift && {external:inspection.external, fingerprint:inspection.current.digest})}),
+      ...(inspection.drift && {external:inspection.external, fingerprint:inspection.current.digest,gitHint:inspection.gitHint})}),
+    ...(t?.externalChanges?.length && {lastExternal:t.externalChanges.at(-1)}),
     ...(!t && {tasks:unfinished.map(x=>({id:x.id,title:x.title,revision:x.revision,
       state:workflowState(x),paused:!!x.paused,bound:!!x.owner,interrupted:!!x.op,updated:x.updated}))}),
     ...(process.env.KN_CONFIG_DIAGNOSTICS==='1' && {configReference:hints()}),

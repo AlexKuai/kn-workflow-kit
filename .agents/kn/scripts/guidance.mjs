@@ -2,6 +2,7 @@ import {autoEntry} from './auto-plan.mjs';
 import {commandPrefix} from './layout.mjs';
 import {inCode,menu,planTarget,required,pending} from './rules.mjs';
 import {activeItems} from './verification.mjs';
+import {describeTarget,previewChanges} from './external.mjs';
 
 const actions={explore:'探索',plan:'规划',code:'实现','review-plan':'规划评审','review-code':'代码评审'};
 const carry={
@@ -170,13 +171,17 @@ function currentDecision(r,command){
   if(!r.operation && r.state==='idle')return ['当前会话未绑定任务',r.tasks?.length?'有 '+r.tasks.length+' 个未结束的任务。':'没有未结束的任务。',
     command==='resume'?'选择原任务恢复。':'提供需求，创建独立任务。'];
   if(r.operation){
+    if(r.operation.needsConfirmation && r.external)
+      return ['实现检查点后有变化',previewChanges(r),'先核对尚未保存进度的工作和外部修改，再继续实现。'];
     if(r.pendingQuestion)return ['有待答问题','当前操作正在等待你的选择。','直接回复编号或文字即可，无需重发命令。'];
     return ['有待恢复的操作',r.planChanged?'规划已在外部变更。':'上一步尚未完成。','先恢复检查点，核对进度。'];
   }
   if(r.planChanged || r.state==='plan-changed')return ['规划发生外部变更','原有规划依据已变化。','提供明确依据，重新规划。'];
   if(r.evidenceChanged || r.external){
     const reason=[r.evidenceChanged && '评审证据已失效',r.external && '工作区有外部变化'].filter(Boolean).join('，');
-    return ['需要重新核实',reason+'。',r.external?'先确认变更归属，再按当前阶段继续。':'重新评审当前实现。'];
+    const invalid=r.lastReview && ['pass','advice'].includes(r.lastReview.outcome)?'上次评审结论已失效。':'';
+    return ['需要重新核实',reason+'。'+(r.external?previewChanges(r)+invalid:''),
+      r.external?'下一步按本批变化核实归属，已明确授权的无需重复确认。':'重新评审当前实现。'];
   }
   if(r.state==='exploring')return ['探索尚未完成','当前没有可直接移交的完整需求。','继续澄清当前主题。'];
   if(r.state==='explore-ready')return ['探索结果可以移交','已有确认的需求等待规划。','按已确认的内容制定规划。'];
@@ -184,7 +189,8 @@ function currentDecision(r,command){
   if(r.state==='coded')return ['实现已完成，待评审','当前版本尚未通过代码评审。','复核累计变更和实际效果。'];
   const [title,reason,action]=reviewDecision(r,command);
   const note=r.exploration?.active?'探索尚无新增确认项，沿用原评审结论。':'';
-  return [title,note+reason,action];
+  const target=describeTarget(r.lastReview?.target);
+  return [title,note+(target?target+'。':'')+reason,action];
 }
 
 // 实时摘要只读最终菜单，不写入历史报告，也不为建议另建一套状态路由。

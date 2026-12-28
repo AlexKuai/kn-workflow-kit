@@ -39,6 +39,7 @@
       "workflows/plan.md",
       "workflows/review.md",
       "scripts/panel.mjs",
+      "scripts/external.mjs",
       "reviewers/convergence.md",
       "scripts/convergence.mjs",
       "workflows/advisor.md",
@@ -75,6 +76,7 @@
     "adaptedInto": [
       "reviewers/independent.md",
       "workflows/code.md",
+      "scripts/external.mjs",
       "reviewers/code.md",
       "reviewers/convergence.md",
       "scripts/verification.mjs",
@@ -144,6 +146,7 @@
     ],
     "adaptedInto": [
       "workflows/recovery.md",
+      "scripts/external.mjs",
       "reviewers/plan.md",
       "reviewers/convergence.md",
       "scripts/convergence.mjs",

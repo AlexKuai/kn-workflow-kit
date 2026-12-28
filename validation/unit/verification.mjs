@@ -33,7 +33,10 @@ test('[证据] 失败关联本人阻塞，CR5 只能引用本轮对应实测，�
   const {p,reports:[four,five]}=pair();
   const check=(row,change={})=>validateChecks(p,{...row,checks:{V1:{...pass,...change}}});
   check(five);
+  assert.throws(()=>check({...five,runs:undefined}),/对应入口/);
   check({...four,findings:[finding()]},{result:'fail',key:'精度'});
+  assert.throws(()=>check({...four,findings:[{...finding(),outside:{ref:'C1',reason:'无关'}}]},
+    {result:'fail',key:'精度'}),/阻塞根因/);
   check(four,{result:'retired',ref:'R2'});
   check(four,{result:'retired',ref:'D1'});
   for(const [row,change] of [
@@ -187,6 +190,11 @@ test('[回归] 阻塞依据和高影响分级，原始失败不能被补录覆�
   t.reviews.push({phase:'code',code:2,proofs:[old]});
   assert.equal(proofIntact(t),false);
   v.proof={review:1,code:2};
+  assert.equal(proofIntact(t),true);
+  t.head='workspace';
+  t.reviews[0].target={fingerprint:'other'};
+  assert.equal(proofIntact(t),false);
+  t.reviews[0].target.fingerprint='workspace';
   assert.equal(proofIntact(t),true);
   v.proof.review=2;
   assert.equal(proofIntact(t),false);
