@@ -6,6 +6,7 @@ import './guidance.mjs';
 import './planning.mjs';
 import './panel.mjs';
 import './review-output.mjs';
+import './task-status.mjs';
 import './verification.mjs';
 import './support.mjs';
 import './runtime.mjs';

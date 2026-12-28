@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import {root,expected} from './skills.mjs';
 import {sandbox,issue,report} from './fixture.mjs';
 import {decisionSummary} from '../.agents/kn/scripts/guidance.mjs';
+import {renderTaskStatus} from '../.agents/kn/scripts/task-status.mjs';
 import {authorize,menu} from '../.agents/kn/scripts/rules.mjs';
 
 const manualPath=path.join(root,'.agents','kn','用户手册.md');
@@ -14,6 +15,13 @@ const rows=tag=>manual.split('<!-- '+tag+' -->\n')[1].split('\n\n')[0].split('\n
 const args=Object.fromEntries(rows('命令表').map(([cmd,argument])=>[cmd,argument==='—'?'':argument]));
 const states=rows('状态表');
 const unbound=['idle','paused'];
+test('手册首次规划回执包含完整的任务状态表',()=>{
+  const example=manual.split('**简化回执示例**')[1].split('## 5 核心概念')[0];
+  const table=example.split('**任务状态**\n\n')[1]?.split('\n\n')[0];
+  const plan={id:'KN-20261215-命令行整数加法器',round:1,plan:1,code:0,issues:[],verificationItems:[]};
+  assert.equal(table,renderTaskStatus(plan,'planned'));
+});
+
 test('手册三种首屏示例与指定评审状态、原因和推荐一致',()=>{
   const samples=manual.split('### 评审结束后怎样定位问题')[1].split('| 顺序 |')[0]
     .match(/^> \*\*.*(?:\n>.*)*/gm).map(s=>s.replace(/^> ?/gm,''));

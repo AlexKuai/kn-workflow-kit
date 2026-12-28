@@ -6,6 +6,7 @@ import { read, safePath, dirOf, write, hash, snapshot, changes } from './workspa
 import { check, workflowState } from './rules.mjs';
 import {proofIntact,verificationSummary} from './verification.mjs';
 import { nextCommands } from './guidance.mjs';
+import {renderTaskStatus} from './task-status.mjs';
 import { hints, receipt } from './runtime.mjs';
 import {advisorInput} from './advisor.mjs';
 import {gitHint,gitPosition} from './external.mjs';
@@ -152,15 +153,18 @@ export function view(t,inspection) {
   }
   return t;
 }
-export function result(t,extra={}) {
+export function result(t,extra={},{showCheckpoint=false}={}) {
   const items = t ? [] : all().sort((a,b)=>b.updated.localeCompare(a.updated));
   const last = items.find(x=>x.lastSession === session);
   const unfinished = items.filter(x=>x.state!=='done');
   const inspection = t ? inspect(t) : null;
   const active = view(t,inspection);
+  const state=active?workflowState(active):'idle';
   const next = nextCommands(t,{active,inspection,paused:!t && last?.paused,hasTasks:unfinished.length>0});
   return {
-    task:t?.id ?? null, title:t?.title, state:active?workflowState(active):'idle', round:t?.round, plan:t?.plan, code:t?.code,
+    task:t?.id ?? null, title:t?.title, state, round:t?.round, plan:t?.plan, code:t?.code,
+    // 内部步骤不生成回执。查询或拦截时展示检查点，保留原始业务状态。
+    taskStatusMarkdown:t?.op && !showCheckpoint?undefined:renderTaskStatus(active,t?.op?'interrupted':state),
     ...(t?.exploration && {exploration:t.exploration,phase:t.state}),
     revision:t?.revision, autoPlan:active?.autoPlan, advisorInput:t?advisorInput(t):undefined, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
     issues:t?.issues.filter(i=>i.status !== 'closed'),

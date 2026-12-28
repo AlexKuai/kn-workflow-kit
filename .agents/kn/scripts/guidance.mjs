@@ -6,6 +6,8 @@ import {describeTarget,previewChanges} from './external.mjs';
 import {testSummary} from './project.mjs';
 
 const actions={explore:'探索',plan:'规划',code:'实现','review-plan':'规划评审','review-code':'代码评审'};
+export const operationName=t=>t.autoPlan && !t.autoPlan.reason?'自动规划':
+  Object.hasOwn(actions,t.op.action)?actions[t.op.action]:'操作';
 const carry={
   coded:'上轮代码尚未通过评审，保留未决问题。',
   'code-incomplete':'上轮代码评审未完成，保留未决问题。',
@@ -89,7 +91,7 @@ function describe(action,task,{active:t,inspection,hasTasks}){
     case 'resume':
       if(!t)return hasTasks?'选择并恢复未结束的任务，绑定到当前会话。':'当前没有可恢复的任务。';
       if(inspection.planChanged)return '恢复检查点并核对规划外改，失效的操作将停止。';
-      return '从检查点继续中断的'+(t.autoPlan && !t.autoPlan.reason?'自动规划':actions[t.op.action])+'。';
+      return '从检查点继续中断的'+operationName(t)+'。';
     case 'done':return t.state==='code-advice' || t.issues.some(i=>i.level==='P3' && i.status!=='closed')?
       '归档当前任务并解绑，保留未采纳的建议。':'归档当前任务并解绑。';
   }

@@ -42,6 +42,7 @@ test('插件带有本地清单、十条命令、协议、许可和插件版手�
   }
   assert.match(files['kn/用户手册.md'],/⭐ 推荐执行 .\$kn:plan/);
   assert.match(files['kn/workflows/protocol.md'],/decisionSummary\.markdown/);
+  assert.match(files['kn/workflows/protocol.md'],/taskStatusMarkdown/);
   assert.doesNotMatch(JSON.stringify(files),/产品设计原则与演进路线/);
   assert.ok(files['kn/LICENSE']);
   assert.deepEqual(Object.keys(files).filter(f=>f.endsWith('.txt')).sort(),[
@@ -245,6 +246,8 @@ test('插件中完整性检查示例可直接归档，未采纳建议不会阻�
     change:{basis:'input',add:['只读工具超时即停止并报告超时']},gaps:[]}});
   s.ok('explore','全面审视，只提建议');
   const checked=s.finish(undefined,audit);
+  assert.match(checked.taskStatusMarkdown,/探索成果可移交规划.*`explore-ready`/);
+  assert.equal(s.ok('status').taskStatusMarkdown,checked.taskStatusMarkdown);
   assert.match(checked.explorationLinksMarkdown,/本次探索完整文档.*e1\/topics\/002\.md[\s\S]*e1\/summary\.md/);
   assert.match(s.ok('status').explorationLinksMarkdown,/最近探索主题.*002\.md/);
   assert.deepEqual(checked.next,ready.next);
