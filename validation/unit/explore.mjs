@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {task,main,artifact} from './fixture.mjs';
+import fs from 'node:fs';
+import {task,main,artifact,location} from './fixture.mjs';
 import {authorize,menu} from '../../.agents/kn/scripts/rules.mjs';
 import {autoEntry} from '../../.agents/kn/scripts/auto-plan.mjs';
 import {ask,answer} from '../../.agents/kn/scripts/questions.mjs';
 import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from '../../.agents/kn/scripts/explore.mjs';
-import {renderCoverage} from '../../.agents/kn/scripts/explore-output.mjs';
+import {renderCoverage,explorationLinks,writeExploreSummary} from '../../.agents/kn/scripts/explore-output.mjs';
 
 function sample(state='coded'){
   const t=task(state);
@@ -15,6 +16,37 @@ function sample(state='coded'){
 }
 const result=(exploration={},more={})=>({runtime:{main},exploration:{topic:'部署',summary:'本期单机',...exploration},...more});
 const change={basis:'input',add:['单机优先']};
+
+test('[探索] 按归档编号恢复旧主题，标题不破坏表格，损坏记录或缺失文件不生成错误链接',()=>{
+  const t=sample();
+  const save=(seq,topic)=>{
+    const entry=artifact(t,'explorations/e1/topics/'+seq+'.md','# 内容');
+    t.artifacts.push({...entry,action:'explore',topic});
+    return entry.path;
+  };
+  assert.equal(explorationLinks(t),undefined);
+  const second=save('002','对比 A|B\n[伪链接](bad)');
+  const first=save('001');
+  artifact(t,first+'.json',JSON.stringify({exploration:{topic:'旧版主题'}}));
+  artifact(t,save('003')+'.json','{');
+  const latest=save('004','本次');
+  t.exploration.summary='explorations/e1/summary.md';
+  t.exploration.topics=4;
+  t.exploration.latest=latest;
+  t.exploration.pending=['已确认只读'];
+  t.exploration.gaps=['还缺少数据源'];
+  writeExploreSummary(t,'讨论小结');
+  const md=fs.readFileSync(location(t,t.exploration.summary),'utf8');
+  assert.match(md,/旧版主题.*001\.md[\s\S]*对比 A\\\|B.*002\.md[\s\S]*003\.md[\s\S]*本次.*004\.md/);
+  assert.doesNotMatch(md,/\[伪链接\]\(bad\)/);
+  assert.match(md,/已确认的需求\s+- 已确认只读[\s\S]*规划前待解决\s+- 还缺少数据源/);
+  assert.match(explorationLinks(t,true),/本次探索完整文档.*004\.md[\s\S]*当前探索版本汇总及目录/);
+  fs.unlinkSync(location(t,second));
+  fs.unlinkSync(location(t,latest));
+  writeExploreSummary(t,'再生成');
+  assert.doesNotMatch(fs.readFileSync(location(t,t.exploration.summary),'utf8'),/002\.md|004\.md/);
+  assert.doesNotMatch(explorationLinks(t),/004\.md/);
+});
 
 const covered={domain:'realtime',title:'实时通信',role:'core',item:'告警去重',level:'deep',
   finding:'重连后同一事件只展示一次',basis:'模拟重复推送，核对事件编号'};

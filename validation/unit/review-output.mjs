@@ -4,6 +4,20 @@ import {renderReview,renderArchive} from '../../.agents/kn/scripts/review-output
 
 const last={phase:'plan',round:1,plan:2,code:0,outcome:'blocked',gaps:[]};
 const review={roles:['PR1','PR2','PR3','PR4'],members:{},old:[],findings:[],planning:{mode:'full',reason:'首次'}};
+test('旧范围说明只指向评审开始前，完成情况与是否放行分别显示',()=>{
+  const prior={...review,planning:{mode:'full',reason:'本轮尚无完整评审'},completedRoles:review.roles};
+  const convergence={ready:false,streak:1,added:1,reopened:0,derived:0,duplicates:0};
+  const blocked=renderReview(prior,{...last,convergence},[]);
+  assert.match(blocked,/完整评审 · 评审开始前.*可复用/);
+  assert.match(blocked,/评审已完成.*4\/4[\s\S]*尚未通过/);
+  assert.doesNotMatch(blocked,/本轮尚无完整评审/);
+  const missing=renderReview({...prior,completedRoles:['PR1'],planning:{mode:'focused',basePlan:1}},
+    {...last,outcome:'incomplete',gaps:['缺少覆盖'],convergence},[]);
+  assert.match(missing,/聚焦复审 · 基于规划 v1[\s\S]*评审未完成.*1\/4/);
+  assert.doesNotMatch(missing,/评审已完成|可进入实现/);
+  const gaps=renderReview(prior,{...last,gaps:['缺口'],convergence},[]);
+  assert.match(gaps,/评审未完成.*4\/4/);
+});
 test('[测试基线] 在原第六节列出两次执行和独立核实，外部文本不会制造新标题',()=>{
   const after={command:'node --test',conditions:'根目录',exitCode:1,failures:[{test:'报表',symptom:'失败\n## 假标题'}]};
   const testComparison={before:{reason:'无执行环境'},after,comparable:false};

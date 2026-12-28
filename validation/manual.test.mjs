@@ -18,15 +18,16 @@ test('手册三种首屏示例与指定评审状态、原因和推荐一致',()=
   const samples=manual.split('### 评审结束后怎样定位问题')[1].split('| 顺序 |')[0]
     .match(/^> \*\*.*(?:\n>.*)*/gm).map(s=>s.replace(/^> ?/gm,''));
   const inputs=[
-    ['plan-advice','plan',[{phase:'plan',level:'P3'},{phase:'plan',level:'P3'}],[]],
+    ['plan-advice','plan',[{id:'F1',phase:'plan',level:'P3',title:'补充空输入示例'},
+      {id:'F2',phase:'plan',level:'P3'}],[],{done:4,total:4}],
     ['code-blocked','code',[{id:'F1',phase:'code',level:'P1',title:'保存写错工作区'},
       {id:'F3',phase:'code',level:'P2'}],[]],
     ['code-incomplete','review-code',[],['缺少实际入口验证 playwright']]
   ];
   assert.equal(samples.length,inputs.length);
-  for(const [i,[state,cmd,issues,gaps]] of inputs.entries()){
+  for(const [i,[state,cmd,issues,gaps,fixedRoles]] of inputs.entries()){
     const next=[{command:'$kn-'+cmd,argument:'[补充]',recommended:true}];
-    const actual=decisionSummary({state,issues,next,lastReview:{newIssues:['F1','F3'],gaps}});
+    const actual=decisionSummary({state,issues,next,lastReview:{newIssues:['F1','F3'],gaps,fixedRoles}});
     assert.equal(actual.markdown,samples[i]);
   }
 });

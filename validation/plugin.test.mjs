@@ -92,6 +92,10 @@ test('两种分发均保留三份探索参考和三十个基础领域，新增�
   assert.deepEqual(Object.keys(files).filter(f=>f.startsWith('kn/domains/')).sort(),source.map(f=>'kn/domains/'+f));
   for(const read of [file=>fs.readFileSync(path.join(root,'.agents',file),'utf8'),file=>files[file]]){
     const workflow=read('kn/workflows/explore.md');
+    assert.match(workflow,/先写完整主题文档[\s\S]*finish 前逐项核对/);
+    assert.match(workflow,/以 completed 指向的主题正文为准[\s\S]*explorationLinksMarkdown/);
+    assert.match(read('kn/workflows/protocol.md'),/mermaid[\s\S]*CLI[\s\S]*字符图/);
+    assert.match(read('kn/workflows/recovery.md'),/explorationLinksMarkdown/);
     const guide=read('kn/workflows/explore-domains.md');
     const command=JSON.parse(read('kn/version.json')).plugin
       ? 'node "<插件根>/kn/scripts/domains.mjs"' : 'node .agents/kn/scripts/domains.mjs';
@@ -241,6 +245,8 @@ test('插件中完整性检查示例可直接归档，未采纳建议不会阻�
     change:{basis:'input',add:['只读工具超时即停止并报告超时']},gaps:[]}});
   s.ok('explore','全面审视，只提建议');
   const checked=s.finish(undefined,audit);
+  assert.match(checked.explorationLinksMarkdown,/本次探索完整文档.*e1\/topics\/002\.md[\s\S]*e1\/summary\.md/);
+  assert.match(s.ok('status').explorationLinksMarkdown,/最近探索主题.*002\.md/);
   assert.deepEqual(checked.next,ready.next);
   assert.equal(checked.next[0].command,'$kn:plan');
   assert.equal(checked.exploration.topics,2);

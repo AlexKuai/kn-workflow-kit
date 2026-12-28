@@ -11,6 +11,73 @@ const commands=r=>r.next.map(x=>x.command);
 const state=s=>JSON.parse(fs.readFileSync(path.join(s.dir(),'task.json')));
 const versions=r=>[r.round,r.plan,r.code,r.exploration.version];
 
+test('四次探索保留图文和主题入口，目录只列已提交的本版主题，规划只接收确认项',ctx=>{
+  const s=sandbox(ctx);
+  const topics=['执行引擎','工具输入','调用链','首期范围'];
+  const doc=['# 执行引擎','建议先验证单进程。','```mermaid','flowchart TD','  A[请求] --> B[执行]','```',
+    '独立部署仍待讨论。','```ts','await run(input)','```'].join('\n');
+  const read=name=>fs.readFileSync(path.join(s.dir(),name),'utf8');
+  const summary='explorations/e1/summary.md';
+  for(const [i,topic] of topics.entries()){
+    const {operation:op,task}=s.ok('explore',i===3?'确认首期只读':topic);
+    if(!i)assert.equal(s.ok('status').explorationLinksMarkdown,undefined);
+    const data={runtime:{main},exploration:{topic,summary:'逐步确认边界',coverage:[],...(i===3?add('首期只读'):{})}};
+    fs.writeFileSync(path.join(s.dir(),op.draft),i?'# '+topic:doc);
+    fs.writeFileSync(path.join(s.dir(),op.payload),JSON.stringify(data));
+    const out=s.ok('finish',op.id);
+    const file='explorations/e1/topics/00'+(i+1)+'.md';
+    assert.equal(out.completed,file);
+    assert.equal(read('explorations/e1/topics/001.md'),doc);
+    for(const response of [out,s.ok('status')]){
+      const links=response.explorationLinksMarkdown;
+      assert.ok(links.includes('](./.kn/tasks/'+task+'/'+file+')'));
+      assert.ok(links.includes('](./.kn/tasks/'+task+'/'+summary+')'));
+    }
+    const index=read(summary);
+    assert.deepEqual([...index.matchAll(/\]\(topics\/(\d+)\.md\)/g)].map(m=>m[1]),['001','002','003','004'].slice(0,i+1));
+    for(const title of topics.slice(0,i+1))assert.ok(index.includes(title));
+    if(i===0){
+      // 模拟升级前的归档及未成功提交的孤立文件。
+      const old=state(s);
+      delete old.artifacts.at(-1).topic;
+      fs.writeFileSync(path.join(s.dir(),'task.json'),JSON.stringify(old));
+      fs.writeFileSync(path.join(s.dir(),summary),'旧版摘要');
+      fs.writeFileSync(path.join(s.dir(),'explorations/e1/topics/005.md'),'孤立文件');
+    }
+  }
+  const snapshot=read(summary);
+  const input=s.ok('plan').operation.input;
+  assert.match(input,/首期只读/);
+  assert.doesNotMatch(input,/引擎|单进程|独立部署|工具输入|mermaid/);
+  s.finish();
+  s.ok('explore','新的主题');
+  assert.match(s.ok('status').explorationLinksMarkdown,/e1\/topics\/004\.md/);
+  const fresh=explore(s,{topic:'新的主题'});
+  assert.match(fresh.explorationLinksMarkdown,/e2\/topics\/001\.md/);
+  assert.doesNotMatch(read(fresh.exploration.summary),/引擎|002\.md/);
+  assert.equal(read(summary),snapshot);
+});
+
+test('写入主题失败时保留旧目录与最近入口，修复后重试只收录一次',ctx=>{
+  const s=sandbox(ctx);
+  s.ok('explore','首次');
+  const first=explore(s);
+  const folder=path.join(s.dir(),'explorations/e1');
+  const summary=()=>fs.readFileSync(path.join(folder,'summary.md'),'utf8');
+  const before=summary();
+  s.ok('explore','后续');
+  const conflict=path.join(folder,'topics/002.md.json');
+  fs.mkdirSync(conflict);
+  const error=explore(s,{topic:'后续',summary:'尚未完成的变更'},true);
+  assert.equal(error.explorationLinksMarkdown,undefined);
+  assert.equal(summary(),before);
+  assert.match(s.ok('status').explorationLinksMarkdown,/001\.md/);
+  fs.rmdirSync(conflict);
+  explore(s,{topic:'后续'});
+  assert.equal(summary().match(/topics\/002\.md/g).length,1);
+  assert.equal(first.exploration.topics,1);
+});
+
 test('多领域回执区分本次和累计，暂停与失败重试不提前改写，规划仅接收明确变更',ctx=>{
   const s=sandbox(ctx);
   const first=s.ok('explore','确认楼层只读');
