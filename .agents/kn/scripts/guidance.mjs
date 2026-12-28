@@ -3,6 +3,7 @@ import {commandPrefix} from './layout.mjs';
 import {inCode,menu,planTarget,required,pending} from './rules.mjs';
 import {activeItems} from './verification.mjs';
 import {describeTarget,previewChanges} from './external.mjs';
+import {testSummary} from './project.mjs';
 
 const actions={explore:'探索',plan:'规划',code:'实现','review-plan':'规划评审','review-code':'代码评审'};
 const carry={
@@ -142,6 +143,7 @@ function reviewDecision(r,command){
   if(r.autoPlan?.reason==='limit')reasons.push('已达 '+r.autoPlan.reviews+' 次自动评审上限');
   if(blockers.length)reasons.push(blockerSummary(blockers,last.newIssues));
   if(last.unavailable)reasons.push('独立评审不可用');
+  if(!plan && last.baseline?.result==='existing')reasons.push('保留已核实的已有失败');
   if(gaps.length)reasons.push(gapSummary(gaps,blockers.length<3));
   if(suggestions.length)reasons.push(suggestions.length+' 项非阻塞建议');
   if(plan){
@@ -186,7 +188,8 @@ function currentDecision(r,command){
   if(r.state==='exploring')return ['探索尚未完成','当前没有可直接移交的完整需求。','继续澄清当前主题。'];
   if(r.state==='explore-ready')return ['探索结果可以移交','已有确认的需求等待规划。','按已确认的内容制定规划。'];
   if(r.state==='planned')return ['规划已完成，待评审','当前版本尚未通过规划评审。','建议先独立评审，也可以直接实现。'];
-  if(r.state==='coded')return ['实现已完成，待评审','当前版本尚未通过代码评审。','复核累计变更和实际效果。'];
+  if(r.state==='coded')return ['实现已完成，待评审','当前版本尚未通过代码评审。'+
+    (r.testComparison?testSummary(r.testComparison)+'。':''),'复核累计变更和实际效果。'];
   const [title,reason,action]=reviewDecision(r,command);
   const note=r.exploration?.active?'探索尚无新增确认项，沿用原评审结论。':'';
   const target=describeTarget(r.lastReview?.target);

@@ -4,6 +4,16 @@ import {renderReview,renderArchive} from '../../.agents/kn/scripts/review-output
 
 const last={phase:'plan',round:1,plan:2,code:0,outcome:'blocked',gaps:[]};
 const review={roles:['PR1','PR2','PR3','PR4'],members:{},old:[],findings:[],planning:{mode:'full',reason:'首次'}};
+test('[测试基线] 在原第六节列出两次执行和独立核实，外部文本不会制造新标题',()=>{
+  const after={command:'node --test',conditions:'根目录',exitCode:1,failures:[{test:'报表',symptom:'失败\n## 假标题'}]};
+  const testComparison={before:{reason:'无执行环境'},after,comparable:false};
+  const baseline={result:'gap',evidence:'缺少历史结果'};
+  const md=renderReview({...review,testComparison,baseline},{...last,phase:'code'},[]);
+  assert.match(md,/六、实际效果验证[\s\S]*未测.*无执行环境[\s\S]*退出码 1[\s\S]*报表[\s\S]*缺少历史结果/);
+  const kept=renderReview({...review,testComparison,baseline:{result:'existing',current:after,evidence:'仍然存在'}},{...last,phase:'code'},[]);
+  assert.match(kept,/本次实现前已有失败[\s\S]*报表/);
+  assert.equal(md.match(/^## /gm).length,7);
+});
 const issue=(id,level)=>({id,level,location:'规划第 2 节',description:'超出范围',title:'金额溢出',
   trigger:'超过上限',evidence:'结果为负',impact:'金额错误',fix:'限制上限',roles:['PR1','PR2'],
   beforeCode:'必须先约定边界',requiredProperty:'拒绝溢出'});

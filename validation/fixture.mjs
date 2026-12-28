@@ -88,7 +88,9 @@ function sandbox(ctx,plugin){
       ...(op.action==='review-code' && ['P0','P1'].includes(f.level) && !f.regression?
         {regression:{target:entry,initial:'余额为零',expected:'保留精度',unchanged:'其余记录不变',
           failure:{method:'review',entry:'输入 0.05',actual:'输出 0',exitCode:0}}}:{})}));
-    const first=ids.map((id,i)=>({...id,summary:'独立检查',browserImpact:id.role==='CR5'?browserImpact:undefined,findings:i?[]:findings.map(({id,outside,...f})=>f)}));
+    const author=review.baseline?.result==='defect'?'CR4':ids[0].role;
+    const first=ids.map(id=>({...id,summary:'独立检查',browserImpact:id.role==='CR5'?browserImpact:undefined,
+      findings:id.role===author?findings.map(({id,outside,...f})=>f):[]}));
     error=send('first',{members:first});
     if(error)return error;
     const runs=[];
@@ -100,7 +102,8 @@ function sandbox(ctx,plugin){
     }
     const coverage=Object.fromEntries(Object.keys(op.panel.scope).map(k=>[k,'checked']));
     error=send('final',{members:first.map((row,i)=>({...row,complete:review.complete,gap:review.gap,coverage,
-      findings:i?[]:findings,resolved:i?{}:review.resolved,runs:row.role==='CR5'?runs:undefined,
+      findings:row.role===author?findings:[],resolved:i?{}:review.resolved,runs:row.role==='CR5'?runs:undefined,
+      baseline:row.role==='CR4'?review.baseline:undefined,
       checks:['CR4','CR5'].includes(row.role)?review.checks:undefined}))});
     return error||send('reconcile',{});
   }

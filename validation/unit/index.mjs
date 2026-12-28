@@ -11,4 +11,5 @@ import './support.mjs';
 import './runtime.mjs';
 import './storage.mjs';
 import './external.mjs';
+import './project.mjs';
 import './install.mjs';

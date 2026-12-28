@@ -9,6 +9,7 @@ import { nextCommands } from './guidance.mjs';
 import { hints, receipt } from './runtime.mjs';
 import {advisorInput} from './advisor.mjs';
 import {gitHint,gitPosition} from './external.mjs';
+import {projectView,currentTests} from './project.mjs';
 import { pendingQuestion } from './questions.mjs';
 import { isTaskId, nextId, taskLabel } from './naming.mjs';
 import { config } from './config.mjs';
@@ -171,6 +172,8 @@ export function result(t,extra={}) {
       ...(inspection.evidenceChanged && {evidenceChanged:true}),
       ...(inspection.drift && {external:inspection.external, fingerprint:inspection.current.digest,gitHint:inspection.gitHint})}),
     ...(t?.externalChanges?.length && {lastExternal:t.externalChanges.at(-1)}),
+    ...(t?.project && {project:projectView(t,inspection.current.files)}),
+    ...(t?.testComparison && {testComparison:currentTests(t,inspection.current.digest)}),
     ...(!t && {tasks:unfinished.map(x=>({id:x.id,title:x.title,revision:x.revision,
       state:workflowState(x),paused:!!x.paused,bound:!!x.owner,interrupted:!!x.op,updated:x.updated}))}),
     ...(process.env.KN_CONFIG_DIAGNOSTICS==='1' && {configReference:hints()}),

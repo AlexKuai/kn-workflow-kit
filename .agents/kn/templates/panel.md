@@ -64,6 +64,16 @@ CR5 示例。新评审逐个 V 使用单独文件，item 为编号，trigger 与
 
 CR4 无需 run。失败写 result=fail、evidence 和 key，必须对应本人阻塞发现。无法验证写 result=gap 和具体原因，例如 `{"result":"gap","evidence":"只断言返回成功，漏写数据也会通过"}`。需求确实取消场景时，两位独立写 result=retired、evidence 和同一 ref，引用移交之后新增的需求 R 或决定 D。未达成一致按缺口处理。旧网页问题、用户明确指定入口及其他必测项不因移交项取消而免测。
 
+### CR4 核对已有测试
+
+仅限代码复核的 CR4。panel.testComparison 存在且 stale 为真、comparable 为假或 same、added、absent 任一非空时，终稿需独立提交 baseline。其余情况无需加字段。任何必要验证缺失都不能用已有失败免除。
+
+```json
+{"baseline":{"result":"existing","current":{"command":"node --test","conditions":"项目根目录，Node 24","exitCode":1,"failures":[{"test":"旧报表","symptom":"预期有一行，实际为空"}]},"evidence":"独立运行，核实旧报表走独立数据源，订单路径和精度断言均通过"}}
+```
+
+current 填本人独立执行的[测试结果](../workflows/project.md#实现前与完成时)。existing 仅用于与实现前相同且不影响本次验收的失败，需说明无关依据。pass 用当前通过的复测，原有明确命令时先按原命令核实，说明差异、断言和仍覆盖原行为的依据。命令或环境不同时另填 equivalent，具体说明等价范围及证据。defect 填 key 关联本人有证据的阻塞发现。无法判明时填 gap，保留验证缺口。后两者不需 current。均需简短单行 evidence，初审不提交。
+
 ## reconcile 与仲裁
 
 所有常规终稿齐备后只提交一次 `{"groups":[["login","missing-auth"]],"disputes":{"login":"实测证据相互矛盾"}}`。没有合并或争议时写 `{}`。同 key、同旧编号自动合并。groups 每组首项为代表，禁止跨组复用。disputes 按根因或旧编号列出脚本无法自动识别的事实分歧。阻塞与建议、旧项关闭与保留的冲突会自动检测。
