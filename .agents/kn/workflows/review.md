@@ -16,6 +16,8 @@
 
 ## 代码评审的实际入口
 
+有 panel.testComparison 时先隐藏实现者的前后结论，仅提供项目测试入口与环境事实。CR4 独立初审保存后才发给本人对照，按[现有项目](project.md#代码评审与交付)与评审契约核实。其他角色不沿用这份判断。
+
 1. 每轮 review-code 按[浏览器验证范围](../reviewers/browser.md)判定。主会话在首次 register 提交全部适用入口和自己的 browserImpact。核实本次补充、明确的验收要求和全部未决旧项，特别留意旧版没有网页标记的问题。用户明确要求 Playwright 或有网页问题待复核时将 playwright 列入 targets。
 2. CR5 初审只收客观入口和调用链材料，不交付主会话判断、targets、panel 或历史问题。必须独立提交 browserImpact。保存 first 后告知 CR5 本轮必须实测的入口和旧项，不传主会话推理。核实补充信息后若要增加网页验证，在 final 追加判断和实测或缺口。任一角色发现需网页复现的缺陷都标记 browser=true。
 3. 移交验证按[评审契约](../templates/panel.md)执行。CR4、CR5 初审后分别收到 panel.verificationItems 的全部场景、预期与目标入口，亲自核实并提交 checks。每轮按当前代码重验。发现失败、证据冲突或不适用分歧时保留原始依据，按争议规则处理，不得擅自关闭。

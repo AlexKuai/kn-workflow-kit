@@ -9,6 +9,8 @@
 
 ## 恢复交接
 
+恢复已有项目时查看 project.changed，只重查有变化的项目依据。实现如有 operation.baseline 则沿用已保存的运行记录，缺失时按[测试基线](project.md#实现前与完成时)处理。已完成实现的 testComparison 仅对应所记版本和文件指纹，状态查询不运行测试。
+
 仅在用户显式调用 `$kn-status` 时，在任务状态中展示响应的 coverageMarkdown 累计表和 exploration.summary 路径。注明对应探索版本及是否已结束，说明关键缺口，菜单仍取 next。旧任务没有记录时不推测历史覆盖情况。中断中的草稿不计入累计覆盖。恢复接续原主题记录，不能跳过待答问题或重复归档。
 
 探索任务展示探索版本、主题数、待移交需求与关键缺口。尚无首份规划时不要求基线或规划文件。continueAction 为 explore 时按[探索流程](explore.md)从原操作和 consultant 进度继续，保留先前自动规划的结果，不重新启动它。已完成主题的回执可从 exploration.latest 及对应记录找回，记录路径在 latest 末尾追加 `.json`（如 `topics/001.md.json`）。规划恢复直接使用 operation.input，不再次合并探索记录。

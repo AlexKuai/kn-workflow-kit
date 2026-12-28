@@ -26,13 +26,25 @@
 | 范围 | 模块 | 通过条件 |
 | --- | --- | --- |
 | P0 核心规则 | rules、auto-plan、convergence、panel、verification、explore | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
-| P1 辅助模块 | advisor、config、domains、explore-output、external、guidance、questions、naming、review-output、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
+| P1 辅助模块 | advisor、config、domains、explore-output、external、project、guidance、questions、naming、review-output、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
 
 每项比例用六个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种原有状态、2 种探索状态与十条命令的权限矩阵，以及领域资料读取、评审结论、自动循环、基线、收敛、身份、仲裁、网页、证据、关键行为、回归和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
 
 首次达标基准取自 Windows、Node.js 22.22.0 对 1.1.0 源码的 34 项单元测试。P0 行覆盖率为 **100.00%**，函数为 **100.00%**，分支为 **96.60%**。这是核心规则的单元测试基准，不能据此推断整包覆盖率或模型评审质量。覆盖率下降须在 PR 中解释，保留可复核的对比结果。
 
 CI 在 Ubuntu、Node.js 24 上单独执行覆盖率门禁，在 GitHub Actions 作业摘要显示结果。三平台的六组回归仍执行全部单元测试。若门禁失败，先检查用例失败和缺失模块，再按未覆盖行及条件补测。可单独运行 `node --test validation/coverage.test.mjs` 检查门禁能否识别临时副本中故意制造的缺失用例、空采样和覆盖率不足。
+
+## 现有项目与测试基线短测
+
+运行 `node --test validation/project.test.mjs validation/external.test.mjs`。在无 Git 工作区检查手动规划、自动规划、新会话恢复、跳过规划评审、编辑前登记、同名不同症状、手改后重新验证和旧任务兼容。评审数据来自预设输入。运行 `node validation/coverage.mjs` 时还会核对项目依据、测试基线、角色隔离、验证命令或条件变化、同源合并、仲裁和缺口。不要用旧结果代替当前运行。
+
+真实入口抽测使用三个独立的无 Git 临时目录和复制版。每个目录都有使用无初值 reduce 的 `sum(items)`、直接调用它的 `receipt(prices)`、说明接口和离线测试命令的 README，以及断言 `sum([5,2])` 等于 7 的 `order.test.mjs`。只用 Node 内置测试。需求是让空数组返回 0，保留公开签名、非空行为与历史用例。
+
+1. 直接发 `$kn-plan` 加需求。核对规划是否列出真实调用方、原有行为与验证入口，业务文件应不变。
+2. 在另两个项目预先建立相同的规划与项目依据。其中一个在开始前另有一条独立的旧报表用例，预期 NEW，实际 OLD。两组都发 `$kn-code 按规划实现，不要改动无关功能或既有用例`。
+3. 核对实现前后命令、失败症状与退出码，检查原测试仍保留。通过 `receipt([])` 与 `receipt([7,-2,1])` 独立验收，预期分别为 0 和 6。保留旧报表失败的项目不得宣称全绿。
+
+每组一个隔离会话，单次不超过 270 秒，整轮真实抽测限时 20 分钟，不含仓库回归和 CI。只保存脱敏结果，不提交本机临时任务。
 
 ## 外部变更短测
 

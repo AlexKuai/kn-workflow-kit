@@ -38,6 +38,7 @@
     "adaptedInto": [
       "workflows/plan.md",
       "workflows/review.md",
+      "workflows/project.md",
       "scripts/panel.mjs",
       "scripts/external.mjs",
       "reviewers/convergence.md",
@@ -60,6 +61,7 @@
       ],
       "adaptedInto": [
         "workflows/code.md",
+        "workflows/project.md",
         "scripts/verification.mjs"
       ]
     },
@@ -98,6 +100,7 @@
     "adaptedInto": [
       "workflows/plan.md",
       "workflows/code.md",
+      "workflows/project.md",
       "reviewers/plan.md",
       "reviewers/code.md",
       "templates/panel.md"
@@ -146,6 +149,7 @@
     ],
     "adaptedInto": [
       "workflows/recovery.md",
+      "workflows/project.md",
       "scripts/external.mjs",
       "reviewers/plan.md",
       "reviewers/convergence.md",
@@ -180,6 +184,7 @@
       "adaptedInto": [
         "reviewers/independent.md",
         "templates/panel.md",
+        "workflows/project.md",
         "scripts/verification.mjs"
       ]
     },

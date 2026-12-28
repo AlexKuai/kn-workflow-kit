@@ -5,7 +5,8 @@ import {beginAuto,advanceAuto} from './auto-plan.mjs';
 import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from './explore.mjs';
 import {recordConvergence} from './convergence.mjs';
 import {decisionSummary} from './guidance.mjs';
-import {renderReview,renderArchive,outsideLines} from './review-output.mjs';
+import {renderReview,renderArchive,outsideLines,testLines} from './review-output.mjs';
+import {projectHints,planProject,recordBaseline,finishTests} from './project.mjs';
 import {confirmChanges,describeTarget} from './external.mjs';
 import {renderCoverage} from './explore-output.mjs';
 import {implementation,checkArchive,planChecks,verificationSummary} from './verification.mjs';
@@ -36,6 +37,12 @@ function openOperation(t, action, text, snap, previous) {
   t.op = {id,action,quality:previous?previous.quality:true,input:text,started:now(),base:snap.digest,
     draft:prefix+'draft.md', payload:prefix+'result.json', notes:[], web:t.web || snap.web};
   if(action==='plan' && text)t.op.requirementRef='R'+(t.requirements.length+1);
+  if(['plan','explore'].includes(action))
+    t.op.projectHints=snap.files?projectHints(snap.files):previous?.projectHints;
+  if(action==='code'){
+    t.op.testStart=previous?previous.testStart:snap.digest;
+    if(previous?.baseline)t.op.baseline=previous.baseline;
+  }
   if(action==='explore')t.op.coverageRequired=!previous || previous.coverageRequired===true;
   fs.mkdirSync(safePath(dirOf(t),prefix),{recursive:true,mode:0o700});
   fs.mkdirSync(safePath(dirOf(t),'evidence',id),{recursive:true,mode:0o700});
@@ -172,6 +179,7 @@ function unavailable(t) {
 function reviewReport(t,data,notes){
   const last=t.reviews.at(-1);
   if(data.review.target)last.target=data.review.target;
+  if(data.review.baseline)last.baseline=data.review.baseline;
   if(data.review.outside?.length)last.outside=data.review.outside;
   if(data.review.planning)recordConvergence(t,data);
   const items=data.review.verificationItems??t.verificationItems??[];
@@ -213,11 +221,13 @@ function finish(t) {
     if (['coded','code-incomplete'].includes(t.state)) t.history.push({at:now(),event:'code-review-not-passed',round:t.round});
     revise(t,'plan',data);
     Object.assign(t,target);
+    body+=planProject(t,data,env.current.files);
     if(op.quality)body+=planChecks(t,data.critical);
     name = 'plans/v'+t.plan+'.md';
     // A new plan may legitimately supersede an earlier one. Code issues remain open.
   } else if (action === 'code') {
     check(hasText(data.tests),'缺少测试结果或未能运行的具体原因');
+    finishTests(t,data,env.current);
     if (t.state === 'planned') t.history.push({at:now(),event:'skip-plan-review',plan:t.plan});
     implementation(t,data);
     revise(t,'code',data);
@@ -275,6 +285,7 @@ function stop(t,action) {
     const target=describeTarget(last?.target);
     const summary = ['# '+t.title,'任务 '+t.id+'，共 '+t.round+' 轮',
       ...(target?[target]:[]),...outsideLines(last),
+      ...testLines(last),
       '关键行为 '+counts.critical+'，回归 '+counts.regression+'，保留建议 '+suggestions.length+' 项。',
       '## 交付记录',...t.artifacts.map(a=>'- ['+a.path+']('+a.path+')'),
       '## 保留建议',...suggestions.map(i=>'- '+i.id+' '+i.location+' '+i.fix),
@@ -296,6 +307,15 @@ function stop(t,action) {
 
 function run() {
   const t = mine();
+  if(cmd==='baseline'){
+    const op=currentOp(t);
+    requireAnswered(op);
+    const env=inspect(t);
+    check(!env.planChanged,'规划发生变化，请先恢复');
+    recordBaseline(op,read(safePath(dirOf(t),op.payload)).baseline,env.current);
+    save(t,'baseline',{id:op.id});
+    return result(t,{recorded:true});
+  }
   if(cmd==='confirm'){
     const op=currentOp(t);
     check(op.action==='code' && op.needsConfirmation,'没有待核实的实现检查点变化');

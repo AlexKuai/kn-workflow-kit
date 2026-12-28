@@ -151,6 +151,55 @@ test('[外部变更] 已确认的其他工作仍需覆盖当前关键入口，�
   assert.throws(()=>b.submit('final','CR1',[{...finding(),level:'P3'}]),/降级/);
 });
 
+test('[测试基线] 初审隔离实现结论，复核由 CR4 单独提交，未完成保留缺口',()=>{
+  const after={command:'node --test',conditions:'根目录',exitCode:0,failures:[]};
+  const setup=t=>{
+    t.op.base='new';
+    t.testComparison={code:0,plan:1,before:{reason:'未测'},after,fingerprint:'old',comparable:false};
+  };
+  const baseline={result:'pass',current:after,evidence:'独立核实旧调用'};
+  const g=group('code',setup);
+  g.register();
+  assert.equal(g.p.testComparison.stale,true);
+  assert.throws(()=>g.submit('first','CR4',[],{baseline}),/独立复核/);
+  g.submit('first','CR2');
+  assert.throws(()=>g.submit('final','CR2',[],{baseline}),/CR4/);
+  const x=group('code',setup);
+  x.review({},{CR4:{baseline}});
+  x.send('reconcile',{});
+  assert.deepEqual(x.result().baseline,baseline);
+  const y=group('code',setup);
+  y.review({},{CR4:{complete:false,gap:'环境未就绪'}});
+  y.send('reconcile',{});
+  assert.ok(y.result().gaps.some(s=>s.includes('测试基线')));
+});
+
+test('[测试基线] 仲裁未采纳测试缺陷时不能把未核实的失败直接算成通过',()=>{
+  const g=group('code',t=>{
+    t.testComparison={code:0,plan:1,comparable:false};
+  });
+  const baseline={result:'defect',key:'sum',evidence:'订单失败'};
+  g.review({CR4:[finding('sum')],CR2:[finding('sum','P3')]},{CR4:{baseline}});
+  g.send('reconcile',{});
+  g.arbitrate({sum:{choice:'CR2',evidence:'无法复现精度变化，仅保留建议'}});
+  const r=g.result();
+  assert.ok(r.gaps.some(s=>s.includes('测试基线')));
+  assert.equal(r.baseline.result,'gap');
+});
+
+test('[测试基线] CR4 缺陷与另一角色的不同代号合并后仍关联正式阻塞',()=>{
+  const g=group('code',t=>{
+    t.testComparison={code:0,plan:1,comparable:false};
+  });
+  const baseline={result:'defect',key:'sum',evidence:'独立复现订单失败'};
+  g.review({CR1:[finding('other')],CR2:[finding('amount')],CR4:[finding('sum')]},{CR4:{baseline}});
+  g.send('reconcile',{groups:[['amount','sum']]});
+  const r=g.result();
+  assert.deepEqual(r.baseline,baseline);
+  assert.deepEqual(r.findings.map(f=>f.key),['other','amount']);
+  assert.equal(r.gaps.some(s=>s.includes('测试基线')),false);
+});
+
 test('[仲裁] 同源合并后阻塞与建议冲突，显式裁定或保留缺口，禁止多数票覆盖',()=>{
   const {review,send,result,p,arbitrate}=group();
   review({PR1:[finding('A')],PR2:[finding('B','P3')],PR3:[finding('B','P3')]});

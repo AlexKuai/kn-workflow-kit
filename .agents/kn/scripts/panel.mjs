@@ -7,6 +7,7 @@ import {reported} from './runtime.mjs';
 import {threadWindow} from './threads.mjs';
 import {planningScope,validatePlanFinding} from './convergence.mjs';
 import {reviewTarget} from './external.mjs';
+import {currentTests,validateBaselineReview,baselineGaps} from './project.mjs';
 import {targets,activeItems,addVerification,validateBlocker,validateChecks,verifyItems} from './verification.mjs';
 
 const roles={plan:['PR1','PR2','PR3','PR4'],code:['CR1','CR2','CR3','CR4','CR5']};
@@ -36,6 +37,7 @@ export function startPanel(t,changes,legacy=false,current){
   }
   if(phase==='code'){
     t.op.panel.target=reviewTarget(t,changes,current);
+    t.op.panel.testComparison=currentTests(t,t.op.base);
     if(t.op.quality)t.op.panel.history=t.issues.filter(i=>i.phase==='code' && i.status==='closed')
       .map(({id,key,trigger,mechanism,proof})=>({id,key,trigger,mechanism,proof}));
     t.op.panel.verificationItems=activeItems(t).map(v=>({...v}));
@@ -229,11 +231,13 @@ export function panelStep(t,stage,input){
     const member=p.members[role];
     check(member && agent===member.agent && !member[stage],'角色身份不符或重复提交');
     validateFindings(row);
+    if(row.baseline!=null)check(stage==='final','测试基线只在独立复核时提交');
     if(stage==='first')check(!row.findings.some(f=>f.id!=null || f.related!=null || f.relation!=null || f.outside!=null),'初审不交付历史问题或范围外判断');
     else{
       check(member.first,'请先提交独立初审');
       validateFinal(t,p,member,row);
       validateChecks(p,row);
+      validateBaselineReview(p.testComparison,row);
     }
     if(p.browserImpact){
       if(role==='CR5' && (stage==='first' || row.browserImpact!=null))
@@ -443,9 +447,19 @@ export function aggregate(t,data,unavailable){
     }
   }
   const completedRoles=reports.filter(row=>row.complete).map(row=>row.role);
+  const cr4=reports.find(row=>row.role==='CR4');
+  gaps.push(...baselineGaps(p.testComparison,cr4));
+  let baseline=cr4?.complete?cr4.baseline:undefined;
+  if(baseline?.result==='defect'){
+    const group=[...votes].find(([,list])=>list.some(v=>v.role==='CR4' && v.f?.key===baseline.key));
+    if(!findings.some(f=>f.level!=='P3' && f.key===group?.[0])){
+      baseline={result:'gap',evidence:'原缺陷未获确认，仍需独立核实失败原因'};
+      gaps.push('测试基线待核实 · '+baseline.evidence);
+    }
+  }
   const previous=Object.fromEntries(t.issues.filter(i=>p.old.includes(i.id))
     .map(i=>[i.id,{level:i.level,title:i.title||i.location}]));
   data.review={...p,findings,resolved,gaps,completedRoles,verdicts,previous,
-    ...(p.planning?{duplicates,transfers}:{duplicates,outside,runs:cr5?.runs??[]})};
+    ...(p.planning?{duplicates,transfers}:{duplicates,outside,baseline,runs:cr5?.runs??[]})};
   return data.runtime.reviewers.map(m=>m.agent);
 }

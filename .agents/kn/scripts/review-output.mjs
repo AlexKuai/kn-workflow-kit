@@ -1,5 +1,6 @@
 import {verificationSummary} from './verification.mjs';
 import {describeTarget} from './external.mjs';
+import {testSummary} from './project.mjs';
 
 // 只排版已裁定的评审，不重新判级。外部文本不能插入标题、表格行或链接。
 const text=value=>String(value??'未记录').trim().replace(/[\r\n]+/g,' ／ ')
@@ -75,9 +76,29 @@ function planning(r,c){
   return lines.map(s=>'- '+s).join('\n');
 }
 
+export function testLines(r){
+  const b=r?.baseline;
+  if(!b)return [];
+  const label={existing:'本次实现前已有失败',pass:'当前复测通过',defect:'已确认缺陷',gap:'尚未核实'};
+  const failures=b.result==='existing'?b.current.failures:[];
+  return ['- CR4 测试基线 · '+label[b.result]+' · '+text(b.evidence),
+    ...(b.equivalent?['- 等价复验依据 · '+text(b.equivalent)]:[]),
+    ...failures.map(f=>'- '+text(f.test)+' · '+text(f.symptom))];
+}
+
 function actual(r){
   const b=r.browserImpact;
   const lines=['- 验证入口 · '+(r.targets?.join('、')||'未登记')];
+  if(r.testComparison){
+    const c=r.testComparison;
+    lines.push('- '+testSummary(c));
+    for(const [label,run] of [['实现前',c.before],['实现后',c.after]]){
+      lines.push('- '+label+' · '+(run.reason?'未测 · '+text(run.reason):
+        text(run.command)+' · '+text(run.conditions)+' · 退出码 '+run.exitCode));
+      for(const f of run.failures??[])lines.push('  - '+text(f.test)+' · '+text(f.symptom));
+    }
+    lines.push(...testLines(r));
+  }
   if(b){
     lines.push('- '+(b.required?'需要':'无需')+' Playwright'+(b.ran?'，已有实测记录':b.required?'，缺少实测':''));
     if(b.explicit)lines.push('- 已登记 Playwright 入口');

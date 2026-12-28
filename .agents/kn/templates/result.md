@@ -16,6 +16,7 @@ operation.draft 为完整 UTF-8 Markdown，operation.payload 是单个 UTF-8 JSO
 ```
 
 - 以上仅供规划和实现使用。评审命令按[多角色评审契约](panel.md)依次登记、初审、复核、汇总和完成，不接受旧单人报告。
+- [现有项目](../workflows/project.md)的规划提交 project，实现开始前登记 baseline、完成时提交 after。如 `"after":{"command":"node --test","conditions":"项目根目录，Node 24","exitCode":0,"failures":[]}`。未测只写 reason。不要将实现前的记录写到最终结果来代替事先登记。
 - 自动修订须先读[顾问与修订字段](../workflows/advisor.md)，提交 revisions、checkedDecisions 和适用的 advisorResponse。
 - 每次提供 runtime.main。model、effort 只填本轮已核实的值，未知字段单独填 null，source 说明依据。threadConfig、display 和 threadComparison 由脚本生成，不从 status 或旧报告抄入。只有实现需要 tests。decisions 仅记录已确认的决定，识别出网页项目时设 web=true，仅用作项目特征提示。
 - 规划范围实质变化填 scopeChanged=true。详细测试矩阵可写 testMatrix 字符串，按版本生成 plans/vN.tests.md，修订时保留适用内容。关键约束仍写入正文。
