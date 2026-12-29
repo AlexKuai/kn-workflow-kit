@@ -1,3 +1,4 @@
+import {autoCodeEntry,runningCode} from './auto-code.mjs';
 import {autoEntry} from './auto-plan.mjs';
 import {commandPrefix} from './layout.mjs';
 import {inCode,menu,planTarget,required,pending} from './rules.mjs';
@@ -6,7 +7,7 @@ import {describeTarget,previewChanges} from './external.mjs';
 import {testSummary} from './project.mjs';
 
 const actions={explore:'探索',plan:'规划',code:'实现','review-plan':'规划评审','review-code':'代码评审'};
-export const operationName=t=>t.autoPlan && !t.autoPlan.reason?'自动规划':
+export const operationName=t=>runningCode(t)?'自动实现':t.autoPlan && !t.autoPlan.reason?'自动规划':
   Object.hasOwn(actions,t.op.action)?actions[t.op.action]:'操作';
 const carry={
   coded:'上轮代码尚未通过评审，保留未决问题。',
@@ -85,6 +86,11 @@ function describe(action,task,{active:t,inspection,hasTasks}){
     case 'auto-plan':return planning(task,t,inspection,action==='auto-plan');
     case 'review-plan':return '由四位新的独立评审者'+reviewVerb(t,'plan')+'规划 v'+t.plan+'。';
     case 'code':return implementation(t);
+    case 'auto-code':{
+      const first=autoCodeEntry(t,inspection)==='review-code'?'先评审现有实现 v'+t.code+'。':
+        t.state==='code-blocked'?'先修复当前阻塞，再复评。':implementation(t);
+      return first+'自动实现与修复，最多完成三次代码评审，不自动归档。';
+    }
     case 'review-code':return '由五位新的独立评审者'+reviewVerb(t,'code')+'实现 v'+t.code+' 的累计变更并验证实际入口。';
     case 'status':return t?'查看任务状态、进度和未决问题。':'查看未结束的任务及绑定情况。';
     case 'pause':return '暂停当前任务，保留进度并解绑。';
@@ -177,6 +183,7 @@ function reviewDecision(r,command){
   }
   const title=(advice?'🟡 ':'🟢 ')+name+'评审通过，'+(plan?'可以进入实现':'可以归档');
   if(advice){
+    if(!plan && command==='done')return [title,reason,'保留建议，可手动归档。'];
     if(plan && command==='code')return [title,reason,'自动规划已就绪，保留非阻塞建议，按当前规划开始实现。'];
     const top=topIssues(suggestions);
     const ids=top.map(i=>shortIssue(i,top[0])).join('、');

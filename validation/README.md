@@ -25,10 +25,10 @@
 
 | 范围 | 模块 | 通过条件 |
 | --- | --- | --- |
-| P0 核心规则 | rules、auto-plan、convergence、code-convergence、panel、verification、explore | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
+| P0 核心规则 | rules、auto-plan、auto-code、convergence、code-convergence、panel、verification、explore | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
 | P1 辅助模块 | advisor、config、domains、explore-output、external、project、guidance、questions、naming、review-output、code-receipt、task-status、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
 
-每项比例用七个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种原有状态、2 种探索状态与十条命令的权限矩阵，以及领域资料读取、评审结论、自动循环、基线、规划与代码收敛、身份、仲裁、网页、证据、关键行为、回归和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
+每项比例用八个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种原有状态、2 种探索状态与十一条命令的权限矩阵，以及领域资料读取、评审结论、自动循环、基线、规划与代码收敛、身份、仲裁、网页、证据、关键行为、回归和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
 
 首次达标基准取自 Windows、Node.js 22.22.0 对 1.1.0 源码的 34 项单元测试。P0 行覆盖率为 **100.00%**，函数为 **100.00%**，分支为 **96.60%**。这是核心规则的单元测试基准，不能据此推断整包覆盖率或模型评审质量。覆盖率下降须在 PR 中解释，保留可复核的对比结果。
 
@@ -75,6 +75,7 @@ CI 在 Ubuntu、Node.js 24 上单独执行覆盖率门禁，在 GitHub Actions �
 | `node --test validation/naming.test.mjs` | 本地日期跨天、命名清理、原始需求、并发重名、归档及旧编号共存与恢复 |
 | `node --test validation/session.test.mjs` | 每次命令启动独立进程，模拟宿主标识，核对重开线程、新会话、暂停、归档、中断和标识缺失 |
 | `node --test validation/runtime.test.mjs` | 临时 SQLite 索引模拟主线程与评审者，验证来源、逐步归档、复查差异、替补、接管及缺失时的显示。需要支持内置 SQLite 的 Node.js |
+| `node --test validation/auto-code.test.mjs` | 自动实现入口、证据与外改、两次修复失败、顾问、无新方案停止、第三次通过或仍阻塞、缺口和恢复 |
 | `node --test validation/auto-plan.test.mjs` | 自动入口、步间恢复、审次上限、未决缺口、建议与移交、外部变化及手动命令隔离 |
 | `node --test validation/advisor.test.mjs` | 根因比较、顾问分阶段交付、身份和配置校验、问答约束、证据篡改与恢复 |
 | `node --test validation/convergence.test.mjs` | 规划基线与范围、历史关联、复审停滞、移交与重验、独立测试矩阵、恢复与旧契约 |
@@ -82,7 +83,7 @@ CI 在 Ubuntu、Node.js 24 上单独执行覆盖率门禁，在 GitHub Actions �
 | `node --test validation/browser.test.mjs` | 双方判断、缺失依据、间接影响、累计改动与撤销、网页旧项、换人及升级恢复 |
 | `node --test validation/panel.test.mjs` | 固定角色、两阶段提交、独立身份、证据、冲突仲裁、失联恢复、旧报告兼容与问答分发 |
 | `node --test validation/review-output.test.mjs` | 首屏摘要与状态查询、首次规划中断、代码评审十节精简回执及完整归档、规划复用、移交和恢复缺口 |
-| `node --test validation/task-status.test.mjs` | 十条命令的任务状态、v1 到 v2 的未决项、评审快照、自动规划、暂停解绑与待答恢复 |
+| `node --test validation/task-status.test.mjs` | 十一条命令的任务状态、v1 到 v2 的未决项、评审快照、自动规划、暂停解绑与待答恢复 |
 | `node --test validation/questions.test.mjs` | 模拟宿主工具可用性，核对同步优先、异步和文字提示、待答拦截、原答保存、状态查询及中断恢复 |
 | `node --test validation/npm.test.mjs` | 空缓存、禁用脚本、隔离全局目录，检查 npm 包清单、资源一致性、命令冲突和 README |
 | `node --test validation/version.test.mjs` | 无 Git 仓库的源码打包、只读版本查询、重复构建、升版规则及分发差异检测 |
@@ -90,10 +91,10 @@ CI 在 Ubuntu、Node.js 24 上单独执行覆盖率门禁，在 GitHub Actions �
 | `node --test validation/plugin.test.mjs` | 校验插件资源、任务兼容性和 setup 的决策分支，模拟升级回退、发现超时、来源不符和同版本复查 |
 | `node validation/plugin-native.mjs` | 在临时用户目录运行真实 CLI，检查 npm 与单文件版 setup、手动命令、技能发现、降级拦截和卸载。可通过 KN_CODEX_BIN 指定原生 CLI 的绝对路径 |
 | `node validation/render.mjs` | 在装有 mmdc 和 Chrome 的环境分批渲染 README 和两版手册的 Mermaid 图，检查 SVG 内容与数量 |
-| `node --test validation/integrity.test.mjs` | 脚本语法、十项技能的元数据及内部链接、JSON 配置、MIT 许可证和第三方来源完整。破坏临时副本时能检测失败 |
+| `node --test validation/integrity.test.mjs` | 脚本语法、十一项技能的元数据及内部链接、JSON 配置、MIT 许可证和第三方来源完整。破坏临时副本时能检测失败 |
 | `node --test validation/explore.test.mjs` | 连续探索、问答隔离、顾问、延迟基线、撤回变更、无参移交与恢复 |
 | `node --test validation/workflow.test.mjs` | 无 Git、越序拦截、两种跳过、历史阻塞、并发接管、版本恢复和浏览器证据等场景通过 |
-| `node validation/discovery.mjs` | 启动已安装的 Codex，独立名单中的十个技能全部启用，作用域均为 repo，路径均指向临时项目 |
+| `node validation/discovery.mjs` | 启动已安装的 Codex，独立名单中的十一个技能全部启用，作用域均为 repo，路径均指向临时项目 |
 
 ### 构建与离线验收
 
@@ -103,7 +104,7 @@ CI 在 Ubuntu、Node.js 24 上单独执行覆盖率门禁，在 GitHub Actions �
 
 直接运行 `node validation/plugin-native.mjs`，无需参数。脚本使用同一份源码构建当前版本和模拟的下一补丁版本，验证单文件版升级、从单文件版切换到 npm、重装管理工具和同路径换包升级。升级时检查技能发现和降级拦截，恢复已暂停的自动规划任务，核对任务 ID、自动规划 ID 和项目自定义领域资料，确认卸载后仍保留项目数据。
 
-Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.js 24、26 作业还在无外网的命名空间中运行。桌面端验收需另行确认同一用户下重启后能找到 KN 插件、能在新项目调用十个命令以及卸载后命令消失。
+Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.js 24、26 作业还在无外网的命名空间中运行。桌面端验收需另行确认同一用户下重启后能找到 KN 插件、能在新项目调用十一个命令以及卸载后命令消失。
 
 技能发现支持将原生可执行文件路径作为第一个参数传入。CI 只在运行器临时目录安装 Codex，并通过 `KN_CODEX_DIR` 指定 npm 安装前缀。自动化测试使用构造的评审 JSON，不发起模型请求。卡片、子 Agent 问答、真实浏览器操作、权限提示和桌面端体验按下方清单单独验收。
 

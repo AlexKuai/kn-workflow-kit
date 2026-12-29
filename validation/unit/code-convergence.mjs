@@ -220,3 +220,24 @@ test('过期诊断与顾问报告须重新核实，不能复用，普通实现�
   assert.equal(r.trigger,'streak');
   assert.equal(r.repeated.length,0);
 });
+
+test('自动诊断保留两次失败及顾问缺口，未记录诊断不能停止，手动命令禁止提交自动停点',()=>{
+  const t=task('code-blocked');
+  t.op={action:'code',base:'abc',notes:[]};
+  const a={key:'amount',response:'仅展示',changed:true,failed:true,failure:'同一舍入',blocker:true,trigger:'0.05',mechanism:'舍入',impact:'变为 0'};
+  t.issues=[{...a,id:'F1',level:'P2',phase:'code',status:'open',repairs:[{...a,code:1},{...a,code:2}]}];
+  const f={id:'F1',level:'P2',cause:{kind:'persistent',prior:'F1',evidence:'仍为 0'}};
+  append(t,2,{target:{fingerprint:'abc'}},{findings:[f]});
+  const stop={runtime:{main},analysis:'舍入发生在更早阶段',stop:'尚无新思路'};
+  prepareRepair(t);
+  assert.throws(()=>recordRepair(t,stop),/停止原因/);
+  t.autoCode={reviews:2};
+  prepareRepair(t);
+  assert.equal(t.op.diagnosis.failed[0].id,'F1');
+  assert.throws(()=>recordRepair(t,stop),/CA/);
+  advisorStep(t,'unavailable','无可用角色');
+  assert.throws(()=>recordRepair(t,{...stop,analysis:''}),/停止原因/);
+  assert.throws(()=>recordRepair(t,{analysis:stop.analysis,change:'仅展示',verification:'读回'}),/新方案/);
+  recordRepair(t,stop);
+  assert.equal(t.op.repair.stop,stop.stop);
+});

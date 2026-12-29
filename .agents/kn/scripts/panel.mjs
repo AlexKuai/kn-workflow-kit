@@ -90,7 +90,7 @@ function register(t,p,input,row,replace){
     if(t.op.action==='review-code'){
       check(Array.isArray(input.targets) && input.targets.length &&
         input.targets.every(x=>targets.includes(x)),'声明全部实际入口类型 targets');
-      p.targets=[...new Set(input.targets)];
+      p.targets=[...new Set([...input.targets,...(t.autoCode?.targets??[])])];
       const impact=p.browserImpact??={old:[],required:t.op.web};
       impact.explicit=p.targets.includes('playwright');
       if(impact.explicit)impact.required=true;

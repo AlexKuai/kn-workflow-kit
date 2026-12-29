@@ -83,7 +83,7 @@ test('README 主示例和命令表以插件为主，安装和卸载顺序明确'
   assert.match(readme,/kn uninstall\nnpm uninstall -g --offline kn-workflow-kit/);
   const primary=readme.split('## 备选安装方式')[0];
   assert.doesNotMatch(primary,/\$kn-/);
-  for(const cmd of ['explore','plan','auto-plan','review-plan','code','review-code','status','resume','pause','done'])
+  for(const cmd of ['explore','plan','auto-plan','auto-code','review-plan','code','review-code','status','resume','pause','done'])
     assert.ok(primary.includes('| `$kn:'+cmd+'` |'),cmd);
   assert.ok(readme.includes('## 备选安装方式'));
 });
@@ -120,7 +120,7 @@ test('README 和两版手册优先使用 setup，保留手动管理与客户端�
     assert.match(doc,/Node\.js 24\.0\.0/);
     assert.match(doc,/EBADENGINE/);
     assert.ok(doc.includes('node kn-workflow-kit.mjs setup'),name);
-    for(const term of ['kn install','kn upgrade','kn status','技能文件 10/10','Codex 技能发现 10/10','安装成功','升级成功','验证通过','技能发现未通过']){
+    for(const term of ['kn install','kn upgrade','kn status','技能文件 11/11','Codex 技能发现 11/11','安装成功','升级成功','验证通过','技能发现未通过']){
       assert.ok(doc.includes(term),name+' 缺少 '+term);
     }
     if(name==='README'){
@@ -131,7 +131,7 @@ test('README 和两版手册优先使用 setup，保留手动管理与客户端�
       for(const term of ['已停用','缓存校验失败','拒绝降级','退出码','桌面端']){
         assert.ok(chapter.includes(term),name+' 缺少 '+term);
       }
-      for(const key of ['explore','plan','auto-plan','review-plan','code','review-code','status','pause','resume','done']){
+      for(const key of ['explore','plan','auto-plan','auto-code','review-plan','code','review-code','status','pause','resume','done']){
         assert.ok(chapter.split('### 3.7 ')[1].includes('$kn:'+key),key);
       }
     }

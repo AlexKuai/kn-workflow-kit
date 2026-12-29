@@ -100,6 +100,7 @@ export function save(t,event,details={}) {
   t.revision++;
   t.updated = now();
   t.history.push({at:t.updated,rev:t.revision,event,state:t.state,round:t.round,
+    ...(t.autoCode?{autoCodeId:t.autoCode.id,autoCodeReason:t.autoCode.reason}:{}),
     ...(t.autoPlan?{autoId:t.autoPlan.id,autoReason:t.autoPlan.reason}:{}),...details});
   // task.json is authoritative. All other indexes and summaries are rebuildable.
   write(safePath(dir,'task.json'),t);
@@ -166,7 +167,7 @@ export function result(t,extra={},{showCheckpoint=false}={}) {
     // 内部步骤不生成回执。查询或拦截时展示检查点，保留原始业务状态。
     taskStatusMarkdown:t?.op && !showCheckpoint?undefined:renderTaskStatus(active,t?.op?'interrupted':state),
     ...(t?.exploration && {exploration:t.exploration,phase:t.state}),
-    revision:t?.revision, autoPlan:active?.autoPlan, advisorInput:t?advisorInput(t):undefined, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
+    revision:t?.revision, autoCode:active?.autoCode, autoPlan:active?.autoPlan, advisorInput:t?advisorInput(t):undefined, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
     issues:t?.issues.filter(i=>i.status !== 'closed'),
     adjacent:t?.adjacent?.filter(v=>v.status==='pending'),
     verificationSummary:t && verificationSummary(active.verificationItems),

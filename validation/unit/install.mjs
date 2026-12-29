@@ -126,3 +126,12 @@ test('激活返回错误版本时恢复旧版并允许再次升级，注册丢�
   assert.throws(()=>run('setup','1.0.3'),/注册缺失/);
   assert.equal(installed().version,'1.0.2');
 });
+
+test('从 2.4.1 十技能升级到 2.5.0，缺少自动实现时保留旧安装',ctx=>{
+  const {home,cli,run,installed}=manager(ctx);
+  assert.match(run('install','2.4.1'),/10\/10/);
+  assert.throws(()=>run('upgrade','2.5.0'),/插件技能不完整.*已恢复/);
+  assert.equal(installed().version,'2.4.1');
+  const next={...files('2.5.0'),'skills/auto-code/SKILL.md':'auto-code'};
+  assert.match(manage(home,cli,'upgrade',next),/11\/11/);
+});

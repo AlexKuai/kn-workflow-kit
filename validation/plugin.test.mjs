@@ -17,7 +17,7 @@ function temp(ctx){
   return dir;
 }
 
-test('插件带有本地清单、十条命令、协议、许可和插件版手册',()=>{
+test('插件带有本地清单、十一条命令、协议、许可和插件版手册',()=>{
   const files=packageFiles();
   const meta=JSON.parse(files['.codex-plugin/plugin.json']);
   assert.equal(meta.name,'kn');
@@ -353,9 +353,9 @@ test('安装允许同一目录的路径别名，拒绝实际不同的市场目�
     if(result.installedRoot)result.installedRoot=path.toNamespacedPath(path.join(alias,'kn-workflow-kit'));
     return result;
   };
-  assert.match(manage(home,alternate,'install',files),/10\/10/);
+  assert.match(manage(home,alternate,'install',files),/11\/11/);
   assert.throws(()=>manage(home,()=>({marketplaces:[{name:'kn-local',root:home}]}),'uninstall',files),/其他 kn-local/);
-  assert.match(manage(home,cli,'status',files),/10\/10/);
+  assert.match(manage(home,cli,'status',files),/11\/11/);
 });
 
 test('首次激活失败会清理本次创建的市场，允许重新安装',ctx=>{
@@ -366,7 +366,7 @@ test('首次激活失败会清理本次创建的市场，允许重新安装',ctx
   };
   assert.throws(()=>manage(home,fail,'install',files),/无法启用/);
   assert.match(manage(home,cli,'status',files),/未安装/);
-  assert.match(manage(home,cli,'install',files),/10\/10/);
+  assert.match(manage(home,cli,'install',files),/11\/11/);
 });
 
 function setupFixture(ctx){
@@ -390,7 +390,7 @@ test('setup 首装、同版只查、升级与拒绝降级，保留手动命令',
   const {home,cli,calls,run,installed}=setupFixture(ctx);
   const files=packageFiles('2.0.0'),next=packageFiles('2.0.1');
   const result=await run();
-  for(const msg of ['首次安装','版本一致','已启用','技能文件 10/10','Codex 技能发现 10/10','安装成功','$kn:status']){
+  for(const msg of ['首次安装','版本一致','已启用','技能文件 11/11','Codex 技能发现 11/11','安装成功','$kn:status']){
     assert.ok(result.includes(msg),msg);
   }
   const before=installed();
@@ -503,4 +503,20 @@ test('单文件 setup 不接受附加参数，已有安装锁时不修改锁',ct
   assert.equal(blocked.status,1);
   assert.match(blocked.stderr,/安装器正在运行/);
   assert.ok(fs.existsSync(lock));
+});
+
+test('插件版自动实现可接续，唯一推荐使用插件前缀',ctx=>{
+  const s=sandbox(ctx,installFixture(ctx));
+  const plan=s.doPlan();
+  assert.match(plan.next.find(x=>x.command==='$kn:auto-code').description,/跳过.*规划评审/);
+  const start=s.ok('auto-code');
+  assert.equal(start.operation.action,'code');
+  const next=s.finish();
+  assert.equal(next.operation.action,'review-code');
+  s.ok('pause');
+  assert.equal(s.ok('resume',start.task).autoCode.id,start.autoCode.id);
+  const done=s.finish(report());
+  assert.match(done.reviewMarkdown,/⭐ 推荐 .\$kn:done/);
+  assert.doesNotMatch(done.reviewMarkdown,/\$kn-/);
+  assert.equal(done.autoCode.reason,'ready');
 });

@@ -155,3 +155,23 @@ test('复评突出持续阻塞及关联，不重复关闭清单，失败和仅�
   assert.match(md,/相邻修复已验证 1\/1/);
   assert.doesNotMatch(md,/V1（plan）|历史关闭详情|V3|A2|F12（关联 F12）/);
 });
+
+test('自动实现的末次回执逐步列出角色与停止依据，历史复用不得误报为本次新评审',()=>{
+  const implementation={action:'code',code:5,path:'implementations/v5.md',
+    runtime:{main:{display},advisor:{role:'CA',display,status:'complete'}}};
+  const prior={action:'review-code',code:4,path:'reviews/7-code.md',completedRoles:[...roles,'AR'],
+    runtime:{...context.runtime,reviewers:[...context.runtime.reviewers,{role:'AR',display}]}};
+  const last={...prior,code:5,path:context.completed};
+  const stopped={path:'checkpoints/op/diagnosis.json',runtime:{main:{display}},advisor:{gap:'顾问不可用'},
+    diagnosis:{failed:[{id:'F1',attempts:[{code:4,response:'改入口',failure:'仍少一位'},{code:5,response:'改写入',failure:'仍舍入'}]}]},
+    repair:{analysis:'转换发生更早',stop:'原始输入不可用'}};
+  const render=steps=>renderCodeReceipt(base,{...context,autoCode:{steps,reviews:steps.length?2:0,reason:'stalled',stopped}});
+  const md=render([prior,implementation,last]);
+  for(const s of [prior,implementation,last,stopped])assert.ok(md.includes(s.path));
+  assert.match(md,/评审 v4 · AR .*已完成/);
+  assert.match(md,/实现 v5 · CA .*已完成/);
+  assert.match(md,/F1.*改入口.*仍少一位.*改写入.*仍舍入/);
+  assert.match(md,/诊断 · 主会话.*已停止/);
+  assert.match(md,/顾问不可用/);
+  assert.match(render([]),/历史评审.*本次未新增评审/);
+});

@@ -2,6 +2,8 @@
 
 主会话只协调、核验材料和归档，不自行代评、改动产品或投票删减发现。使用 [评审输入输出](../templates/panel.md) 逐步提交。每次用户发起评审都重新创建全部角色，包括只补充关注点时。
 
+自动循环已返回 operation.panel 时直接接续当前步骤，不能重复调用启动入口。自动实现的核验范围包含 autoCode.input 中的评审关注点及 autoCode.targets，修复指示不交给盲审角色。结束后若仍有 operation，按对应自动流程推进，只在停下时展示最终回执。
+
 ## 创建与分批
 
 1. 按统一协议启动 review-plan 或 review-code。取 operation.panel.roles，规划 PR1–PR4、代码 CR1–CR5。先读对应的 [规划职责](../reviewers/plan.md) 或 [代码职责](../reviewers/code.md) 和 [独立协议](../reviewers/independent.md)。冻结本次需求、决定、规划、入口、基线和范围编号。确认主会话模型与强度，检查子 Agent 配置覆盖。使用原生 spawn_agent 或等效工具，显式 fork_turns="none"，不传历史，不指定其他模型或强度。缺少授权时说明需要用户明确授权多角色独立委派，等待恢复。不得以共享对话历史代替。

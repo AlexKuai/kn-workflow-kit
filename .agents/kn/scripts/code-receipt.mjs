@@ -109,11 +109,28 @@ function scope(r,out){
   if(!out.lastReview.gaps.length)lines.push('- 缺口 · 无');
   for(const gap of out.lastReview.gaps)lines.push('- 缺口 · '+text(gap));
   lines.push('- [完整评审报告](./.kn/tasks/'+out.task+'/'+out.completed+')');
+  const run=out.autoCode;
+  if(run){
+    const link=(label,path)=>'['+label+'](./.kn/tasks/'+out.task+'/'+path+')';
+    const paths=run.steps.map(s=>link((s.action==='code'?'实现':'评审')+' v'+s.code,s.path));
+    if(run.stopped)paths.push(link('停止诊断',run.stopped.path));
+    lines.push('- 自动步骤 · '+paths.join(' → '));
+  }
   return lines.join('\n');
 }
 
-function runtime(r,data){
-  const lines=[runtimeTable(r,data,'已完成')];
+function runtime(r,data,run){
+  const lines=[runtimeTable(r,data,run?.steps.length===0?'历史记录':'已完成')];
+  if(run){
+    for(const s of run.steps.slice(0,-1)){
+      const reviewers=s.runtime.reviewers??[];
+      const roles=s.action==='code'?[]:r.roles;
+      const members=Object.fromEntries(reviewers.map(m=>[m.role,m]));
+      lines.push(runtimeTable({roles,members,completedRoles:s.completedRoles},s.runtime,'已完成',
+        (s.action==='code'?'实现':'评审')+' v'+s.code+' · '));
+    }
+    if(run.stopped)lines.push(runtimeTable({roles:[]},run.stopped.runtime,'已停止','诊断 · '));
+  }
   const comparison=data.threadComparison;
   if(comparison?.status==='different'){
     lines.push('','线程配置可能尚未同步。');
@@ -132,18 +149,33 @@ export function renderCodeReceipt(r,out){
   const summary=[decisionSummary.markdown,
     '实现 v'+last.code+' · 固定评审者完成 '+done+'/'+r.roles.length+' · 缺口 '+last.gaps.length+' 项',
     (last.gaps.length?'本次已确认 · ':'')+levels.join(' · ')];
+  const run=out.autoCode;
+  if(run){
+    const reason={ready:'评审通过，等待手动归档',limit:'已达评审上限，仍有阻塞',incomplete:'评审有缺口，停止自动推进',
+      stalled:'连续修复无效，未找到新方案'};
+    summary.push('自动实现 · 完整评审 '+run.reviews+'/3 · '+reason[run.reason]);
+    if(!run.steps.length)summary.push('沿用历史评审及其角色配置，本次未新增评审。当前诊断配置另列。');
+  }
+  const progress=[history(r)];
+  if(run?.stopped){
+    const {diagnosis,repair,advisor}=run.stopped;
+    for(const {id,attempts} of diagnosis.failed)progress.push('- '+id+' · '+attempts.map(a=>
+      'v'+a.code+' '+text(a.response)+'（'+text(a.failure)+'）').join(' → '));
+    progress.push('- '+text(repair.analysis)+' · '+text(repair.stop));
+    if(advisor?.gap)progress.push('- 顾问缺口 · '+text(advisor.gap));
+  }
   const menu=next.map(item=>'- '+(item.recommended?'⭐ 推荐 ':'')+'`'+
     [item.command,item.argument].filter(Boolean).join(' ')+'`  \n  '+item.description.replaceAll('\n','  \n  '));
   return [
     section('一、评审结果总览',summary.join('\n\n')),
     findings('二、阻塞问题',rows.filter(f=>f.level!=='P3')),
     findings('三、非阻塞建议',rows.filter(f=>f.level==='P3'),true),
-    section('四、历史问题复核与收敛分析',history(r)),
+    section('四、历史问题复核与收敛分析',progress.join('\n')),
     section('五、移交验证结果',verification(r)),
     section('六、实际效果验证',actual(r)),
     section('七、评审范围与缺口',scope(r,out)),
     section('八、任务状态',taskStatusMarkdown),
-    section('九、本次推理配置',runtime(r,out.runtime)),
+    section('九、本次推理配置',runtime(r,out.runtime,run)),
     section('十、接下来可以执行',menu.join('\n'))
   ].join('\n\n');
 }

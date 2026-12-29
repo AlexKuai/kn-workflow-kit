@@ -200,16 +200,17 @@ export function renderReview(r,last,items){
   ].join('\n\n');
 }
 
-export function runtimeTable(r,runtime,mainStatus){
-  const lines=['| 执行者 | 模型 | 思考强度 | 配置来源 | 完成情况 |','|---|---|---|---|---|'];
+export function runtimeTable(r,runtime,mainStatus,prefix=''){
+  const lines=prefix?[]:['| 执行者 | 模型 | 思考强度 | 配置来源 | 完成情况 |','|---|---|---|---|---|'];
   const row=(role,agent,state)=>{
     const d=agent?.display;
     const source=d?.modelSource===d?.effortSource?d?.modelSource:'模型 '+d.modelSource+'、强度 '+d.effortSource;
-    lines.push('| '+role+' | '+text(d?.model??'未知')+' | '+text(d?.effort??'未知')+' | '+text(source??'未知')+' | '+state+' |');
+    lines.push('| '+prefix+role+' | '+text(d?.model??'未知')+' | '+text(d?.effort??'未知')+' | '+text(source??'未知')+' | '+state+' |');
   };
   row('主会话',runtime.main,mainStatus);
+  if(runtime.advisor)row(runtime.advisor.role,runtime.advisor,runtime.advisor.status==='complete'?'已完成':'有缺口');
   for(const a of runtime.reviewers??[]){
-    const done=a.role==='AR'?Object.keys(r.verdicts??{}).length>0:r.completedRoles?.includes(a.role);
+    const done=a.role==='AR' && r.verdicts?Object.keys(r.verdicts).length>0:r.completedRoles?.includes(a.role);
     row(a.role,a,a.replaced?'已替换':done?'已完成':'有缺口');
   }
   for(const role of r.roles)if(!r.members[role])row(role,null,'未启动');

@@ -11,12 +11,12 @@ import {gzipSync} from 'node:zlib';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const read=file=>fs.readFileSync(path.join(root,file),'utf8').replaceAll('\r\n','\n');
 const json=value=>JSON.stringify(value,null,2)+'\n';
-const skills=['explore','plan','auto-plan','review-plan','code','review-code','status','pause','resume','done'];
+const skills=['explore','plan','auto-plan','review-plan','code','auto-code','review-code','status','pause','resume','done'];
 
 // 只收录明确分发的文件，避免把本地任务、开发配置或临时脚本放入离线包。
 const resources={
-  scripts:'advisor auto-plan code-convergence code-receipt config convergence domains explore explore-output external guidance kn layout naming panel project questions review-output rules runtime store task-status threads verification workspace'.split(' ').map(s=>s+'.mjs'),
-  workflows:'advisor auto-plan code explore explore-orientation explore-checks explore-domains plan project protocol recovery review'.split(' ').map(s=>s+'.md'),
+  scripts:'advisor auto-code auto-plan code-convergence code-receipt config convergence domains explore explore-output external guidance kn layout naming panel project questions review-output rules runtime store task-status threads verification workspace'.split(' ').map(s=>s+'.mjs'),
+  workflows:'advisor auto-code auto-plan code explore explore-orientation explore-checks explore-domains plan project protocol recovery review'.split(' ').map(s=>s+'.md'),
   reviewers:'browser code convergence independent plan'.split(' ').map(s=>s+'.md'),
   templates:['domain.md','panel.md','result.md'],
   licenses:['compound-engineering-plugin.txt','gsd-core.txt','gstack.txt','mattpocock-skills.txt','superpowers.txt','复用对照.md','sources.json']

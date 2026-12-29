@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {runningCode,failedRepairs,checkStrategy} from './auto-code.mjs';
 import {check,hasText} from './rules.mjs';
 import {dirOf,safePath,hash} from './workspace.mjs';
 
@@ -77,7 +78,10 @@ export function recordCodeReview(t,r){
   }
   if(c.complete)for(const id of repeated){
     const attempt=t.issues.find(i=>i.id===id)?.repairs?.at(-1);
-    if(attempt)attempt.failed=true;
+    if(attempt){
+      attempt.failed=true;
+      attempt.failure=causes.find(a=>a.id===id).evidence;
+    }
   }
   r.codeConvergence=c;
 }
@@ -109,6 +113,10 @@ export function prepareRepair(t){
   if(!trigger)return;
   const d=t.op.diagnosis={trigger,strategy:c?.strategy??strategies[trigger],review:t.reviews.length,basis:basis(t)};
   if(last.target?.fingerprint!==t.op.base)d.recheck=true;
+  if(runningCode(t) && c){
+    const failed=failedRepairs(t);
+    if(failed.length)d.failed=failed;
+  }
   if(c?.repeated.some(id=>t.issues.find(i=>i.id===id)?.repairs?.filter(a=>a.failed).length>=2))
     t.op.consultant={status:'pending',role:'CA'};
 }
@@ -132,7 +140,13 @@ export function recordRepair(t,data){
   check(op.diagnosis && !op.repair && op.diagnosis.basis===basis(t),'诊断不存在、已提交或依据变化，请核实后恢复');
   check(advisorIntact(t),'顾问记录已变化，请先恢复并重新核实');
   const {analysis,change,verification,rechecked,advisorResponse}=data;
-  check([analysis,change,verification].every(hasText),'修复策略须说明阻塞原因、改变的做法和复验方法');
+  if(data.stop!==undefined){
+    check(runningCode(t) && op.diagnosis.failed && hasText(analysis) && hasText(data.stop) &&
+      hasText(data.runtime?.main?.source) && !change,'仅连续修复无效时可提交停止原因、分析与主会话配置');
+  }else{
+    check([analysis,change,verification].every(hasText),'修复策略须说明阻塞原因、改变的做法和复验方法');
+    if(op.diagnosis.failed)checkStrategy(op.diagnosis.failed,data);
+  }
   if(op.diagnosis.recheck)check(hasText(rechecked),'依据变化后须重新核实修复策略');
   const a=op.consultant;
   check(!a || ['complete','unavailable'].includes(a.status),'请先完成 CA 咨询或记录不可用原因');
@@ -140,7 +154,7 @@ export function recordRepair(t,data){
     check(typeof advisorResponse?.adopted==='boolean' && hasText(advisorResponse.reason),'请说明 CA 建议是否采纳及理由');
     a.response=advisorResponse;
   }else check(!advisorResponse,'不可采纳未核实的 CA 建议');
-  op.repair={analysis,change,verification,rechecked};
+  op.repair={analysis,change,verification,rechecked,stop:data.stop};
 }
 
 export function requireRepair(t){

@@ -51,7 +51,7 @@ test('探索提示区分首次、续问、无参移交与未处理的旧问题',
   assert.match(tips(t).resume,/中断的探索/);
 });
 
-test('十四种状态的菜单说明覆盖十条命令，按轮次、版本和评审结论区分动作',()=>{
+test('十四种状态的菜单说明覆盖十一条命令，按轮次、版本和评审结论区分动作',()=>{
   const cases={
     idle:{plan:/新任务.*第 1 轮/,'auto-plan':/新任务.*自动评审/,status:/未结束/},
     paused:{resume:/恢复.*任务/,plan:/新任务/},
@@ -263,4 +263,15 @@ test('旧任务缺少评审明细时保留原状态，无依据不声称没有�
     assert.doesNotMatch(d.reason,/无阻塞|没有缺口|无.*缺口/);
     assert.match(d.reason,/明细/);
   }
+});
+
+test('自动实现说明提示首步，中断恢复同一循环，自动通过时保留建议并推荐归档',()=>{
+  assert.match(tips(example('planned'))['auto-code'],/跳过.*规划.*最多完成三次/);
+  assert.match(tips(example('coded'))['auto-code'],/先评审现有实现 v4/);
+  const t=example('interrupted');
+  t.autoCode={reviews:2};
+  assert.match(tips(t).resume,/自动实现/);
+  const decision=summary('code-advice','done',{autoCode:{reason:'ready'},lastReview:{phase:'code',gaps:[]},
+    issues:[{phase:'code',level:'P3',id:'F1'}]});
+  assert.match(decision.action,/保留建议.*归档/);
 });
