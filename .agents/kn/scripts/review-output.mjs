@@ -175,9 +175,9 @@ export function renderReview(r,last,items){
 }
 
 // 归档保留当时的配置和证据，不固化会随任务状态变化的命令菜单。
-export function renderArchive(md,{review:r,runtime},last,notes,taskId){
+export function renderArchive(md,{review:r,runtime},last,notes,taskStatusMarkdown){
   const lines=['# '+(last.phase==='plan'?'规划':'代码')+'评审报告','',md,'',
-    '## 八、任务状态','',text(taskId)+' · '+last.phase+'-'+last.outcome+' · 第 '+last.round+' 轮 · 规划 v'+last.plan+' · 实现 v'+last.code,
+    '## 八、任务状态','',taskStatusMarkdown,
     '','## 九、本次推理配置','','| 执行者 | 模型 | 思考强度 | 配置来源 | 完成情况 |','|---|---|---|---|---|'];
   const row=(role,agent,state)=>{
     const d=agent?.display;

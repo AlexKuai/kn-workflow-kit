@@ -440,6 +440,7 @@ test('规划直接创建关键行为，跳过两类评审仍移交，证据被�
   const pass=r.finish(replay(r));
   assert.equal(pass.state,'code-pass');
   assert.match(pass.reviewMarkdown,/关键行为/);
+  assert.match(pass.taskStatusMarkdown,/关键行为验证 \| 1\/1/);
   fs.appendFileSync(path.join(s.dir(),r.initial.folder,'playwright.txt'),'事后修改');
   const invalid=s.ok('status');
   assert.equal(invalid.state,'coded');
@@ -449,6 +450,8 @@ test('规划直接创建关键行为，跳过两类评审仍移交，证据被�
   assert.doesNotMatch(invalid.decisionSummary.markdown,/可以归档|\$kn-done/);
   assert.deepEqual(invalid.verificationSummary,{critical:'0/1',regression:'0/0',pending:['V1']});
   assert.equal(invalid.verificationItems[0].status,'pending');
+  assert.match(invalid.taskStatusMarkdown,/已实现，待评审[\s\S]*关键行为验证 \| 0\/1[\s\S]*移交验证 \| 0\/1/);
+  assert.doesNotMatch(invalid.taskStatusMarkdown,/代码评审通过/);
   assert.equal(invalid.next.some(i=>i.command==='$kn-done'),false);
   s.fail('done');
   const again=s.start('review-code');

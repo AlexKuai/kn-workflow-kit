@@ -93,7 +93,9 @@ test('代码评审区分未实测、验证缺口、仲裁和已替换角色，�
   assert.match(md,/调用不明/);
   assert.match(md,/V1.*待验证/);
   assert.match(md,/无法确定/);
-  const body=renderArchive(md,{review:r,runtime:{main:{},reviewers:[{role:'CR5',replaced:true}]}},result,'附加说明','KN-示例');
+  const status='| 项目 | 当前状态 |\n| --- | --- |\n| 任务 ID | KN-示例 |';
+  const body=renderArchive(md,{review:r,runtime:{main:{},reviewers:[{role:'CR5',replaced:true}]}},result,'附加说明',status);
+  assert.ok(body.includes('## 八、任务状态\n\n'+status+'\n\n## 九、本次推理配置'));
   assert.match(body,/CR5.*已替换/);
   assert.match(body,/附加说明/);
   assert.match(body,/\.\.\/evidence\/a.json/);

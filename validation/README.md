@@ -26,7 +26,7 @@
 | 范围 | 模块 | 通过条件 |
 | --- | --- | --- |
 | P0 核心规则 | rules、auto-plan、convergence、panel、verification、explore | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
-| P1 辅助模块 | advisor、config、domains、explore-output、external、project、guidance、questions、naming、review-output、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
+| P1 辅助模块 | advisor、config、domains、explore-output、external、project、guidance、questions、naming、review-output、task-status、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
 
 每项比例用六个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种原有状态、2 种探索状态与十条命令的权限矩阵，以及领域资料读取、评审结论、自动循环、基线、收敛、身份、仲裁、网页、证据、关键行为、回归和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
 
@@ -81,6 +81,7 @@ CI 在 Ubuntu、Node.js 24 上单独执行覆盖率门禁，在 GitHub Actions �
 | `node --test validation/browser.test.mjs` | 双方判断、缺失依据、间接影响、累计改动与撤销、网页旧项、换人及升级恢复 |
 | `node --test validation/panel.test.mjs` | 固定角色、两阶段提交、独立身份、证据、冲突仲裁、失联恢复、旧报告兼容与问答分发 |
 | `node --test validation/review-output.test.mjs` | 首屏摘要与状态查询、首次规划中断、评审固定章节、问题分类、静态归档、复用、移交和恢复缺口 |
+| `node --test validation/task-status.test.mjs` | 十条命令的任务状态、v1 到 v2 的未决项、评审快照、自动规划、暂停解绑与待答恢复 |
 | `node --test validation/questions.test.mjs` | 模拟宿主工具可用性，核对同步优先、异步和文字提示、待答拦截、原答保存、状态查询及中断恢复 |
 | `node --test validation/npm.test.mjs` | 空缓存、禁用脚本、隔离全局目录，检查 npm 包清单、资源一致性、命令冲突和 README |
 | `node --test validation/version.test.mjs` | 无 Git 仓库的源码打包、只读版本查询、重复构建、升版规则及分发差异检测 |
@@ -106,6 +107,10 @@ Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.
 技能发现支持将原生可执行文件路径作为第一个参数传入。CI 只在运行器临时目录安装 Codex，并通过 `KN_CODEX_DIR` 指定 npm 安装前缀。自动化测试使用构造的评审 JSON，不发起模型请求。卡片、子 Agent 问答、真实浏览器操作、权限提示和桌面端体验按下方清单单独验收。
 
 渲染可使用 `@mermaid-js/mermaid-cli@11.16.0`，也可将它的 `src/cli.js` 绝对路径作为第一个参数传入（推荐 Windows 使用）。需要指定浏览器时设置 `PUPPETEER_EXECUTABLE_PATH`。这些依赖仅用于开发验证。
+
+### 任务状态回执实测
+
+在无 Git 的空目录复制 `.agents`，用真实 Codex CLI 发送一次 `$kn-plan`，给出明确的整数加法器输入、输出和错误行为，要求只做首次规划。不要指定回执格式。用同一会话标识只读运行 `node .agents/kn/scripts/kn.mjs status`，对比最终回答与 `taskStatusMarkdown` 全文。确认表头、13 行及顺序一致，状态为 `planned`，推理配置和推荐菜单独立显示。检查规划正文未混入回执。单次限时 8 分钟。
 
 ### 自适应探索实测
 

@@ -5,6 +5,7 @@ import {beginAuto,advanceAuto} from './auto-plan.mjs';
 import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from './explore.mjs';
 import {recordConvergence} from './convergence.mjs';
 import {decisionSummary} from './guidance.mjs';
+import {renderTaskStatus} from './task-status.mjs';
 import {renderReview,renderArchive,outsideLines,testLines} from './review-output.mjs';
 import {projectHints,planProject,recordBaseline,finishTests} from './project.mjs';
 import {confirmChanges,describeTarget} from './external.mjs';
@@ -96,7 +97,7 @@ function resume(t) {
     target.op.previousDraft = was.draft;
   }
   save(target,'resume',{interrupted:was?.action});
-  return result(target,{restored:true,continueAction:was?.action});
+  return result(target,{restored:true,continueAction:was?.action},{showCheckpoint:true});
 }
 
 function start(t,action,text) {
@@ -165,11 +166,11 @@ function unavailable(t) {
   review(t,phase,data,agents);
   t.reviews.at(-1).unavailable=true;
   const file='reviews/'+t.reviews.length+'-'+phase+'.md';
+  leaveExplore(t,op.action);
   const {body,reviewMarkdown}=reviewReport(t,data);
   write(safePath(dirOf(t),file),body);
   write(safePath(dirOf(t),file+'.json'),data);
   t.artifacts.push({action:op.action,path:file,hash:hash(body),round:t.round,plan:t.plan,code:t.code});
-  leaveExplore(t,op.action);
   delete t.op;
   advanceAuto(t,op.action,file);
   save(t,'review-unavailable',{reason,old:op});
@@ -185,7 +186,7 @@ function reviewReport(t,data,notes){
   if(data.review.planning)recordConvergence(t,data);
   const items=data.review.verificationItems??t.verificationItems??[];
   const reviewMarkdown=renderReview(data.review,last,items);
-  return {reviewMarkdown,body:renderArchive(reviewMarkdown,data,last,notes,t.id)};
+  return {reviewMarkdown,body:renderArchive(reviewMarkdown,data,last,notes,renderTaskStatus(t,t.state))};
 }
 
 function finish(t) {
@@ -241,6 +242,7 @@ function finish(t) {
   }
   data.runtime=receipt({main:data.runtime.main,reviewers:op.panel && data.runtime.reviewers,
     advisor:['plan','explore'].includes(action) && data.runtime.advisor},op.panel?.roles);
+  if(action!=='explore')leaveExplore(t,action);
   if(action.startsWith('review-'))({body,reviewMarkdown}=reviewReport(t,data,body));
   if(action!=='explore')t.web = web;
   if(matrix)write(file(matrix.path),data.testMatrix);
@@ -265,7 +267,6 @@ function finish(t) {
     writeExploreSummary(t,data.exploration.summary);
   }else{
     setHead(t,env.current);
-    leaveExplore(t,action);
   }
   delete t.op;
   // 同一事务同时提交本步和下一步检查点，恢复时无需猜测是否要重跑。
@@ -279,7 +280,7 @@ function finish(t) {
     explorationLinksMarkdown:action==='explore'?explorationLinks(t,true):undefined});
 }
 
-function stop(t,action) {
+function stop(t,action,effective) {
   if (action === 'done') {
     checkArchive(t);
     const info = inspect(t);
@@ -307,7 +308,8 @@ function stop(t,action) {
   t.owner = null;
   save(t,action,{input});
   return result(null,{released:t.id,outcome:action,round:t.round,plan:t.plan,code:t.code,
-    verificationSummary:verificationSummary(t.verificationItems),
+    taskStatusMarkdown:renderTaskStatus(effective,action==='pause'?'paused':'done'),
+    verificationSummary:verificationSummary(effective.verificationItems),
     outstanding:t.issues.filter(i=>i.status!=='closed')});
 }
 
@@ -391,12 +393,13 @@ function run() {
   }
   if (cmd === 'status') {
     authorize(t,cmd,input);
-    return result(t,{coverageMarkdown:renderCoverage(t?.exploration?.coverage),explorationLinksMarkdown:explorationLinks(t)});
+    return result(t,{coverageMarkdown:renderCoverage(t?.exploration?.coverage),explorationLinksMarkdown:explorationLinks(t)},
+      {showCheckpoint:true});
   }
   const effective = t && !t.op ? view(t,inspect(t)) : t;
   authorize(effective,cmd,input);
   if (cmd === 'resume') return resume(t);
-  if (cmd === 'pause' || cmd === 'done') return stop(t,cmd);
+  if (cmd === 'pause' || cmd === 'done') return stop(t,cmd,effective);
   check(cmd==='auto-plan' || phases.includes(cmd),'未知命令');
   return start(t,cmd,input);
 }
@@ -413,8 +416,8 @@ try {
     output(locked(run,entry ? 5000 : 0));
   }
 } catch (e) {
-  let state = {};
-  try { if (hasSession) state = result(mine()); } catch { /* retain original diagnostic */ }
+  let state = {taskStatusMarkdown:'无法读取任务状态。'};
+  try { if (hasSession) state = result(mine(),{},{showCheckpoint:true}); } catch { /* retain original diagnostic */ }
   output({...state,runtime:state.runtime??receipt(),error:e.message});
   process.exitCode = 1;
 }
