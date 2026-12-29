@@ -8,6 +8,7 @@ import {recordConvergence} from './convergence.mjs';
 import {decisionSummary} from './guidance.mjs';
 import {renderTaskStatus} from './task-status.mjs';
 import {renderReview,renderArchive,outsideLines,testLines} from './review-output.mjs';
+import {renderCodeReceipt} from './code-receipt.mjs';
 import {projectHints,planProject,recordBaseline,finishTests} from './project.mjs';
 import {confirmChanges,describeTarget} from './external.mjs';
 import {renderCoverage,explorationLinks,writeExploreSummary} from './explore-output.mjs';
@@ -27,7 +28,7 @@ const named = entry && args.length>1 && args[0] === '--title';
 const input = named ? args[3] : args.join(' ').trim();
 const mine = () => all().find(t => t.owner === session);
 function output(data){
-  if(!data.error && (cmd==='status' || (data.reviewMarkdown && !data.operation)))
+  if(!data.error && !data.decisionSummary && (cmd==='status' || (data.reviewMarkdown && !data.operation)))
     data={decisionSummary:decisionSummary(data),...data};
   console.log(JSON.stringify(data,null,2));
 }
@@ -181,7 +182,7 @@ function unavailable(t) {
   delete t.op;
   advanceAuto(t,op.action,file);
   save(t,'review-unavailable',{reason,old:op});
-  return result(t,{incomplete:reason,completed:file,runtime:data.runtime,reviewMarkdown});
+  return completedResult(t,op.action,data,{incomplete:reason,completed:file,reviewMarkdown});
 }
 
 function reviewReport(t,data,notes){
@@ -193,8 +194,17 @@ function reviewReport(t,data,notes){
   if(data.review.planning)recordConvergence(t,data);
   if(last.phase==='code')recordCodeReview(t,data.review);
   const items=data.review.verificationItems??t.verificationItems??[];
-  const reviewMarkdown=renderReview(data.review,last,items);
-  return {reviewMarkdown,body:renderArchive(reviewMarkdown,data,last,notes,renderTaskStatus(t,t.state))};
+  const full=renderReview(data.review,last,items);
+  return {reviewMarkdown:last.phase==='plan'?full:undefined,
+    body:renderArchive(full,data,last,notes,renderTaskStatus(t,t.state))};
+}
+
+// 先保存完整报告，再用本次响应生成会话正文。将正文前置，避免证据数组较长时遮住回执。
+function completedResult(t,action,data,{reviewMarkdown,...extra}){
+  const out=result(t,{...extra,runtime:data.runtime});
+  if(action!=='review-code')return {...out,reviewMarkdown};
+  out.decisionSummary=decisionSummary(out);
+  return {reviewMarkdown:renderCodeReceipt(data.review,out),...out};
 }
 
 function finish(t) {
@@ -286,7 +296,7 @@ function finish(t) {
     if(next==='review-plan')startPanel(t,env.changes);
   }
   save(t,'finish',{action,id:op.id,path:name,runtime:data.runtime});
-  return result(t,{completed:name,runtime:data.runtime,reviewMarkdown,coverageMarkdown,
+  return completedResult(t,action,data,{completed:name,reviewMarkdown,coverageMarkdown,
     explorationLinksMarkdown:action==='explore'?explorationLinks(t,true):undefined});
 }
 

@@ -307,6 +307,8 @@ test('工作区隔离，旧任务能由插件接续，缓存不写入工作资�
   assert.equal(reviewed.decisionSummary.command,'$kn:done');
   assert.deepEqual(s.ok('status').decisionSummary,reviewed.decisionSummary);
   assert.match(reviewed.reviewMarkdown,/非阻塞建议（0）\n\n无[\s\S]*实际效果验证/);
+  assert.match(reviewed.reviewMarkdown,/## 十、接下来可以执行[\s\S]*⭐.*\$kn:done/);
+  assert.doesNotMatch(reviewed.reviewMarkdown,/\$kn-/);
   s.ok('done');
   assert.equal(fs.existsSync(s.at('.agents')),false);
 });

@@ -3,11 +3,13 @@ import {describeTarget} from './external.mjs';
 import {testSummary} from './project.mjs';
 
 // 只排版已裁定的评审，不重新判级。外部文本不能插入标题、表格行或链接。
-const text=value=>String(value??'未记录').trim().replace(/[\r\n]+/g,' ／ ')
+export const text=value=>String(value??'未记录').trim().replace(/[\r\n\u2028\u2029]+/g,' ／ ')
   .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
   .replace(/[\\|*_~\x60[\]]/g,'\\$&');
-const section=(name,body)=>'## '+name+'\n\n'+(body||'无');
+export const section=(name,body)=>'## '+name+'\n\n'+(body||'无');
 const byId=(a,b)=>Number(a.slice(1))-Number(b.slice(1));
+export const sortedFindings=rows=>rows.toSorted((a,b)=>a.level.localeCompare(b.level)||byId(a.id,b.id));
+export const causeLabels={related:'同约定不同触发',introduced:'修复引入',preexisting:'旧问题迟发现',persistent:'同一根因仍存在',regression:'真实回归'};
 const labels={pass:'评审通过',advice:'无阻塞，有非阻塞建议',blocked:'评审未通过，存在阻塞',incomplete:'评审未完成'};
 const verification={verified:'已验证',pending:'待验证',retired:'不再适用'};
 
@@ -50,9 +52,8 @@ function history(r){
       (x.blockers??'未知')+' / '+(x.high??'未知')).join(' → '));
     if(c.existing || c.created.length)lines.push('- 既有验证通过 '+c.verified+'/'+c.existing+
       (c.created.length?'，本次新增回归待验 '+c.created.join('、'):''));
-    const kinds={related:'同约定不同触发',introduced:'修复引入',preexisting:'旧问题迟发现',persistent:'同一根因仍存在',regression:'真实回归'};
     for(const a of c.causes.filter(x=>x.kind!=='unknown'))
-      lines.push('- '+a.id+' · '+kinds[a.kind]+(a.prior?' · '+a.prior:'')+' · '+text(a.evidence));
+      lines.push('- '+a.id+' · '+causeLabels[a.kind]+(a.prior?' · '+a.prior:'')+' · '+text(a.evidence));
     const unknown=c.causes.filter(x=>x.kind==='unknown');
     if(unknown.length)lines.push('- 来源未明 · '+unknown.map(x=>x.id).join('、'));
     for(const g of c.groups)lines.push('- 共同约定 · '+g.ids.join('、')+' · '+text(g.basis));
@@ -141,13 +142,17 @@ export function outsideLines(review){
     ' · '+text(f.evidence)+' · 不影响交付的依据 · '+text(f.outside.reason)+' · 建议 '+text(f.fix));
 }
 
-function scope(r,gaps){
+export function scopeCounts(r){
   const counts=[];
   for(const [key,label] of Object.entries({R:'需求',D:'决定',P:'规划行',M:'测试矩阵行',C:'变更文件'})){
     const n=Object.keys(r.scope??{}).filter(id=>id.startsWith(key)).length;
     if(n)counts.push(label+' '+n);
   }
-  const lines=['- 范围 · '+(counts.join('、')||'未记录')];
+  return '- 范围 · '+(counts.join('、')||'未记录');
+}
+
+function scope(r,gaps){
+  const lines=[scopeCounts(r)];
   lines.push(...outsideLines(r));
   const carried=Object.keys(r.planning?.carry??{}).length;
   if(carried)lines.push('- 未变范围沿用上次覆盖依据 '+carried+' 项');
@@ -160,7 +165,7 @@ function scope(r,gaps){
 // 仅使用本次评审的发现。任务 issues 还可能包含其他阶段的未决问题。
 export function renderReview(r,last,items){
   const plan=last.phase==='plan';
-  const findings=r.findings.toSorted((a,b)=>a.level.localeCompare(b.level)||byId(a.id,b.id));
+  const findings=sortedFindings(r.findings);
   const done=r.completedRoles??r.roles.filter(role=>r.members[role]?.final);
   const gaps=last.gaps;
   const verified=items.filter(v=>v.status==='verified').length;
@@ -195,22 +200,27 @@ export function renderReview(r,last,items){
   ].join('\n\n');
 }
 
-// 归档保留当时的配置和证据，不固化会随任务状态变化的命令菜单。
-export function renderArchive(md,{review:r,runtime},last,notes,taskStatusMarkdown){
-  const lines=['# '+(last.phase==='plan'?'规划':'代码')+'评审报告','',md,'',
-    '## 八、任务状态','',taskStatusMarkdown,
-    '','## 九、本次推理配置','','| 执行者 | 模型 | 思考强度 | 配置来源 | 完成情况 |','|---|---|---|---|---|'];
+export function runtimeTable(r,runtime,mainStatus){
+  const lines=['| 执行者 | 模型 | 思考强度 | 配置来源 | 完成情况 |','|---|---|---|---|---|'];
   const row=(role,agent,state)=>{
     const d=agent?.display;
     const source=d?.modelSource===d?.effortSource?d?.modelSource:'模型 '+d.modelSource+'、强度 '+d.effortSource;
     lines.push('| '+role+' | '+text(d?.model??'未知')+' | '+text(d?.effort??'未知')+' | '+text(source??'未知')+' | '+state+' |');
   };
-  row('主会话',runtime.main,'已归档');
+  row('主会话',runtime.main,mainStatus);
   for(const a of runtime.reviewers??[]){
-    const done=a.role==='AR'?Object.keys(r.verdicts).length>0:r.completedRoles.includes(a.role);
+    const done=a.role==='AR'?Object.keys(r.verdicts??{}).length>0:r.completedRoles?.includes(a.role);
     row(a.role,a,a.replaced?'已替换':done?'已完成':'有缺口');
   }
   for(const role of r.roles)if(!r.members[role])row(role,null,'未启动');
+  return lines.join('\n');
+}
+
+// 归档保留当时的配置和证据，不固化会随任务状态变化的命令菜单。
+export function renderArchive(md,{review:r,runtime},last,notes,taskStatusMarkdown){
+  const lines=['# '+(last.phase==='plan'?'规划':'代码')+'评审报告','',md,'',
+    '## 八、任务状态','',taskStatusMarkdown,
+    '','## 九、本次推理配置','',runtimeTable(r,runtime,'已归档')];
   lines.push('','## 核对记录','');
   for(const role of [...r.roles,...(r.members.AR?['AR']:[])]){
     const m=r.members[role];

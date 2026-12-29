@@ -10,11 +10,17 @@ function check(s,r,expected){
   const content=r.reviewMarkdown;
   assert.equal(typeof content,'string','脚本应返回可直接展示的评审正文');
   const body=archive(s,r.completed);
-  assert.ok(body.includes(content));
-  assert.deepEqual([...content.matchAll(/^### [🔴🔵] (F\d+) · (P\d) · /gmu)].map(m=>m[1]+m[2]),expected);
+  const code=r.lastReview.phase==='code';
+  if(code){
+    assert.deepEqual([...content.matchAll(/^\| (F\d+) \| (P\d) \| /gm)].map(m=>m[1]+m[2]),expected);
+    assert.ok(content.includes(r.decisionSummary.markdown));
+    assert.ok(content.includes(r.taskStatusMarkdown));
+    assert.ok(content.includes('](./.kn/tasks/'+r.task+'/'+r.completed+')'));
+  }else assert.ok(body.includes(content));
+  assert.deepEqual([...body.matchAll(/^### [🔴🔵] (F\d+) · (P\d) · /gmu)].map(m=>m[1]+m[2]),expected);
   assert.equal((body.match(/^### [🔴🔵] F/gmu)??[]).length,expected.length);
   assert.doesNotMatch(body,/接下来可以执行/);
-  return content;
+  return code?body:content;
 }
 
 test('自动规划的移交、两条建议、复用与关闭均按最终评审结论展示',ctx=>{
@@ -71,6 +77,9 @@ test('多次代码评审使用同一固定字段，位置、证据、角色和�
     const r=s.finish(report(findings,{resolved:Object.fromEntries(old.map(id=>[id,'复核通过']))}));
     old=findings.map((_,i)=>'F'+(start+i));
     const text=check(s,r,[...old.slice(advice).map(id=>id+'P2'),...old.slice(0,advice).map(id=>id+'P3')]);
+    assert.match(r.reviewMarkdown,/\| 编号 \| 级别 \| 问题 \|/);
+    assert.match(r.reviewMarkdown,/\| 编号 \| 级别 \| 建议 \|/);
+    assert.doesNotMatch(r.reviewMarkdown,/未处理第|评审证据|复核通过|fixture/);
     assert.ok(text.includes('阻塞问题（'+count+'）'));
     assert.ok(text.includes('非阻塞建议（'+advice+'）'));
     assert.match(text,/输入边界 0[\s\S]*未处理第 0 种输入[\s\S]*触发条件.*输入 0/);
@@ -132,4 +141,49 @@ test('首次规划尚未提交时按检查点提示恢复或回答，不能提�
   assert.match(pending.decisionSummary.conclusion,/待答/);
   assert.match(pending.decisionSummary.action,/直接回复/);
   assert.equal(pending.decisionSummary.command,'$kn-resume');
+});
+
+test('精简代码回执由脚本直接生成十节，恢复和无法委派时也沿用本次菜单及证据',ctx=>{
+  const s=sandbox(ctx);
+  s.doPlan();s.doCode();
+  s.ok('review-code');
+  const op=s.ok('resume').operation;
+  const missing=s.ok('unavailable',op.id,'宿主无法委派');
+  assert.match(missing.reviewMarkdown,/固定评审者完成 0\/5[\s\S]*宿主无法委派/);
+  assert.match(missing.reviewMarkdown,/CR5.*未启动/);
+  assert.doesNotMatch(missing.reviewMarkdown,/可以归档/);
+  const history=archive(s,missing.completed);
+  s.ok('review-code');
+  const passed=s.finish(report());
+  assert.equal(passed.state,'code-pass');
+  assert.equal(passed.decisionSummary.command,'$kn-done');
+  for(const response of [missing,passed]){
+    const md=response.reviewMarkdown;
+    assert.deepEqual(md.match(/^## .+$/gm),['## 一、评审结果总览','## 二、阻塞问题（0）','## 三、非阻塞建议（0）',
+      '## 四、历史问题复核与收敛分析','## 五、移交验证结果','## 六、实际效果验证','## 七、评审范围与缺口',
+      '## 八、任务状态','## 九、本次推理配置','## 十、接下来可以执行']);
+    assert.equal(md.split('## 八、任务状态\n\n')[1].split('\n\n## 九、')[0],response.taskStatusMarkdown);
+    assert.ok(md.includes(response.decisionSummary.markdown));
+    assert.ok(md.includes('](./.kn/tasks/'+response.task+'/'+response.completed+')'));
+    const menu=md.split('## 十、接下来可以执行')[1];
+    assert.equal(menu.match(/⭐/g).length,1);
+    let position=-1;
+    for(const item of response.next){
+      const label=[item.command,item.argument].filter(Boolean).join(' ');
+      const index=menu.indexOf('`'+label+'`');
+      assert.ok(index>position,menu);
+      assert.equal(menu.slice(0,index).split('\n').at(-1).includes('⭐'),item.recommended);
+      position=index;
+      for(const line of item.description.split('\n')){
+        position=menu.indexOf(line,position);
+        assert.ok(position>index);
+      }
+    }
+    assert.doesNotMatch(archive(s,response.completed),/接下来可以执行|推荐执行/);
+  }
+  assert.equal((passed.reviewMarkdown.match(/^\| CR[1-5] \|/gm)??[]).length,5);
+  assert.equal(archive(s,missing.completed),history);
+  assert.match(archive(s,passed.completed),/cli.*fixture.*result/);
+  assert.doesNotMatch(passed.reviewMarkdown,/fixture|宿主无法委派/);
+  s.ok('done');
 });
