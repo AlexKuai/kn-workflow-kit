@@ -16,6 +16,12 @@ PA 不是评审者，不能裁定、关闭问题或改动任何文件。每次�
    `{"agent":"真实身份","rootCause":"根因","alternatives":[{"solution":"设计","tradeoffs":"收益与代价"}],"decisions":["D1"],"recommendation":"推荐及理由","verification":"验收方法"}`。没有相关决定填空数组。
 4. complete 时读取 advisor.final.path 原文，在规划结果 JSON 增加 `"advisorResponse":{"adopted":true,"reason":"采纳或未采纳的具体原因"}`。同一 PA 失联时先尝试接续；无法接续、不能独立分派或配置不匹配，执行 `CLI advisor <operation.id> unavailable "原因"`，不补派，不代写。报告完整时不能弃用它；报告摘要不符且无法恢复原文时登记 unavailable，不得采纳失效报告。unavailable 时主会话在原约束内继续，披露顾问缺口。临时等待不算失联。
 
+## 代码修复顾问 CA
+
+仅在 code 有 diagnosis 且需要第二意见时复用上面的 register、first、final 三步和同一字段格式。将 PA 换成 CA，读取 operation.consultant.status。未登记时直接 register。使用全新独立只读子 Agent，继承主会话模型与强度。首次只给 advisorInput 内的需求、决定、可观察事实和必要的脱敏源码、契约。保存 first 后才给同一人 advisorInput.attempts 和真实失败记录。让其解释修法失效原因、可行替代与复验方法。不得读任务目录、写代码、投票或关闭 F。禁止把 CA 的建议给评审者。
+
+中断后恢复原 CA 与检查点，不补派。不能继续时如实登记 unavailable，主会话说明缺口。complete 时读 consultant.final.path，在[修复策略](code.md)登记 advisorResponse。变更决定或工作区后重新核实依据，已失效的报告不能采纳。CA 不参与下面的自动规划字段。
+
 ## 主会话逐项处理
 
 - 必须满足 requiredProperty；fix 是建议。核对现有决定、旧建议的拒绝或延期依据及新事实。优先选改动小、满足条件的方案。不得为通过评审增加范围、偷偷改变决定或把真实阻塞变成移交项。证据未变时沿用已确认的决定。

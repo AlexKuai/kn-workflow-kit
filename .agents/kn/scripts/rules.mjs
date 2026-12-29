@@ -75,6 +75,7 @@ export function authorize(t, action, input) {
 
 export function review(t,phase,data,agents) {
   const r=data.review;
+  if(phase==='code')r.verificationBefore=(t.verificationItems??[]).map(v=>v.id);
   const gaps=[...r.gaps];
   // If plan re-review was skipped, the final reviewer must verify its blockers too.
   const relevant = i => i.status !== 'closed' &&
@@ -136,6 +137,9 @@ export function revise(t, phase, data) {
     if (hasText(proof)) {
       if(phase==='plan' && i.level!=='P3'){
         (i.attempts??=[]).push({requiredProperty:i.requiredProperty,fix:i.fix,response:proof});
+      }
+      if(phase==='code'){
+        (i.repairs??=[]).push({code:t.code+1,key:i.key,blocker:i.level!=='P3',response:proof});
       }
       Object.assign(i, {status:'pending-verification', response:proof});
     }

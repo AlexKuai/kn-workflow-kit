@@ -24,3 +24,4 @@ operation.draft 为完整 UTF-8 Markdown，operation.payload 是单个 UTF-8 JSO
 - 实现若需补回归项的修复前证据，填 failures，例如 `{"V2":{"method":"minimal","entry":"隔离命令和相同触发条件","actual":"实际余额 20，流水两条","exitCode":0}}`。method 取 isolated 或 minimal，进程无退出码填 null。不能覆盖完整旧证据。无证据保留缺口。
 - 每次实现对全部非 retired 的 verificationItems 按编号提交 verification，例如 `{"V1":"执行测试的命令、实际观察或缺口"}`。独立复核通过后才能关闭。
 - 修订时 handled 按问题编号映射到具体处置依据。不得将未经复核的修复标记为已解决。
+- 实现时新发现并修复的同约定相邻情形填 adjacent 数组，无则省略。例 `{"handled":{"F1":"单笔入口已保留原值"},"adjacent":[{"source":"F1","basis":"R1 所有入口保留原始精度","target":"cli","initial":"空记录","trigger":"批量输入 0.05","expected":"读回 0.05","unchanged":"条数不变","before":"读回 0.1","after":"读回 0.05","test":"node amounts.mjs batch"}]}`。source 引用本次处理的未关闭代码 F。保留独立场景，不填虚构的失败或自定编号。若已有 V，沿用相同 target、initial、trigger、expected、unchanged，脚本匹配并共用复核证据。

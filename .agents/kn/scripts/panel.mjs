@@ -6,6 +6,7 @@ import {requireAnswered} from './questions.mjs';
 import {reported} from './runtime.mjs';
 import {threadWindow} from './threads.mjs';
 import {planningScope,validatePlanFinding} from './convergence.mjs';
+import {validateCause} from './code-convergence.mjs';
 import {reviewTarget} from './external.mjs';
 import {currentTests,validateBaselineReview,baselineGaps} from './project.mjs';
 import {targets,activeItems,addVerification,validateBlocker,validateChecks,verifyItems} from './verification.mjs';
@@ -41,6 +42,7 @@ export function startPanel(t,changes,legacy=false,current){
     if(t.op.quality)t.op.panel.history=t.issues.filter(i=>i.phase==='code' && i.status==='closed')
       .map(({id,key,trigger,mechanism,proof})=>({id,key,trigger,mechanism,proof}));
     t.op.panel.verificationItems=activeItems(t).map(v=>({...v}));
+    t.op.panel.adjacent=(t.adjacent??[]).filter(v=>v.status==='pending').map(v=>({...v}));
     const browserIssues=pending.filter(i=>i.browser).map(i=>i.id);
     t.op.panel.browserImpact={old:browserIssues,required:browserIssues.length>0 || (legacy && t.op.web)};
   }
@@ -93,7 +95,7 @@ function register(t,p,input,row,replace){
       impact.explicit=p.targets.includes('playwright');
       if(impact.explicit)impact.required=true;
       assess(p,'main',input.browserImpact);
-      for(const v of p.verificationItems??[]){
+      for(const v of [...p.verificationItems??[],...p.adjacent??[]]){
         if(v.requirements<t.requirements.length || v.decisions<t.decisions.length)continue;
         if(!p.targets.includes(v.target))p.targets.push(v.target);
         if(v.target==='playwright')requireBrowser(p);
@@ -132,6 +134,7 @@ function validateFindings(row){
 }
 
 function validateCodeFinding(t,p,f,first,coverage){
+  validateCause(t,f);
   if(f.outside!=null){
     const {ref,reason}=f.outside;
     check(p.target?.otherRefs.includes(ref) && hasText(reason) && Object.hasOwn(coverage,ref) &&
@@ -232,7 +235,7 @@ export function panelStep(t,stage,input){
     check(member && agent===member.agent && !member[stage],'角色身份不符或重复提交');
     validateFindings(row);
     if(row.baseline!=null)check(stage==='final','测试基线只在独立复核时提交');
-    if(stage==='first')check(!row.findings.some(f=>f.id!=null || f.related!=null || f.relation!=null || f.outside!=null),'初审不交付历史问题或范围外判断');
+    if(stage==='first')check(row.checks==null && !row.findings.some(f=>f.id!=null || f.related!=null || f.relation!=null || f.outside!=null || f.cause!=null),'初审不交付历史问题或范围外判断');
     else{
       check(member.first,'请先提交独立初审');
       validateFinal(t,p,member,row);
@@ -336,7 +339,7 @@ function collect(t,p){
   for(const kind of p.targets??[]){
     if(!tested.has(kind))gaps.push('缺少实际入口验证 '+kind);
   }
-  return {votes,gaps,conflicts:[...conflicts],cr5,tested,reports};
+  return {votes,gaps,conflicts:[...conflicts],cr5,tested,reports,root};
 }
 
 export function aggregate(t,data,unavailable){
@@ -357,7 +360,7 @@ export function aggregate(t,data,unavailable){
   data.runtime.reviewers=[...members,...(p.replaced??[])].map(({role,agent,runtime,threadWindow})=>({
     ...reported(runtime),role,agent,threadWindow,replaced:p.members[role].agent!==agent
   }));
-  const {votes,gaps,conflicts,cr5,tested,reports}=collect(t,p);
+  const {votes,gaps,conflicts,cr5,tested,reports,root}=collect(t,p);
   let verdicts={};
   if(unavailable)gaps.push(unavailable);
   if(conflicts.length && !unavailable){
@@ -399,7 +402,7 @@ export function aggregate(t,data,unavailable){
       const f={key,level,title,description,trigger,location,evidence,impact,fix,roles,...(browser?{browser}:{}),
         ...(p.planning?{refs,beforeCode,requiredProperty,related,relation,reason,decision,rootKey:chosen.f.key}:{}),
         ...(!p.planning && p.quality?{rootKey:chosen.f.key,related,relation,reason,basis:chosen.f.basis,
-          mechanism:chosen.f.mechanism,highImpact:chosen.f.highImpact,
+          mechanism:chosen.f.mechanism,highImpact:chosen.f.highImpact,cause:chosen.f.cause,
           regression:level==='P3'?undefined:chosen.f.regression}:{}),
         ...(p.old.includes(key)?{id:key}:{})};
       if(f.regression){
@@ -433,7 +436,8 @@ export function aggregate(t,data,unavailable){
     }else if(!unavailable && p.old.includes(key))resolved[key]=chosen.proof;
   }
   if(p.verificationItems){
-    verifyItems(t,p,reports,gaps,unavailable);
+    const retained=new Set(findings.filter(f=>f.level!=='P3').map(f=>f.key));
+    verifyItems(t,p,reports,gaps,unavailable,(a,b)=>root(a)===root(b) && retained.has(root(a)));
     for(const v of p.verificationItems)
       if(v.regression && v.status==='pending')delete resolved[v.source];
   }

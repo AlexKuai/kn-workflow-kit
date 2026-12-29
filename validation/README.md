@@ -25,10 +25,10 @@
 
 | 范围 | 模块 | 通过条件 |
 | --- | --- | --- |
-| P0 核心规则 | rules、auto-plan、convergence、panel、verification、explore | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
+| P0 核心规则 | rules、auto-plan、convergence、code-convergence、panel、verification、explore | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
 | P1 辅助模块 | advisor、config、domains、explore-output、external、project、guidance、questions、naming、review-output、task-status、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
 
-每项比例用六个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种原有状态、2 种探索状态与十条命令的权限矩阵，以及领域资料读取、评审结论、自动循环、基线、收敛、身份、仲裁、网页、证据、关键行为、回归和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
+每项比例用七个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种原有状态、2 种探索状态与十条命令的权限矩阵，以及领域资料读取、评审结论、自动循环、基线、规划与代码收敛、身份、仲裁、网页、证据、关键行为、回归和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
 
 首次达标基准取自 Windows、Node.js 22.22.0 对 1.1.0 源码的 34 项单元测试。P0 行覆盖率为 **100.00%**，函数为 **100.00%**，分支为 **96.60%**。这是核心规则的单元测试基准，不能据此推断整包覆盖率或模型评审质量。覆盖率下降须在 PR 中解释，保留可复核的对比结果。
 
@@ -78,6 +78,7 @@ CI 在 Ubuntu、Node.js 24 上单独执行覆盖率门禁，在 GitHub Actions �
 | `node --test validation/auto-plan.test.mjs` | 自动入口、步间恢复、审次上限、未决缺口、建议与移交、外部变化及手动命令隔离 |
 | `node --test validation/advisor.test.mjs` | 根因比较、顾问分阶段交付、身份和配置校验、问答约束、证据篡改与恢复 |
 | `node --test validation/convergence.test.mjs` | 规划基线与范围、历史关联、复审停滞、移交与重验、独立测试矩阵、恢复与旧契约 |
+| `node --test validation/code-convergence.test.mjs` | 无 Git 临时 CLI 样例、相邻修复移交、独立证据和顾问恢复。角色回报为固定输入，五版趋势另用单元测试回放 |
 | `node --test validation/browser.test.mjs` | 双方判断、缺失依据、间接影响、累计改动与撤销、网页旧项、换人及升级恢复 |
 | `node --test validation/panel.test.mjs` | 固定角色、两阶段提交、独立身份、证据、冲突仲裁、失联恢复、旧报告兼容与问答分发 |
 | `node --test validation/review-output.test.mjs` | 首屏摘要与状态查询、首次规划中断、评审固定章节、问题分类、静态归档、复用、移交和恢复缺口 |
@@ -107,6 +108,14 @@ Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.
 技能发现支持将原生可执行文件路径作为第一个参数传入。CI 只在运行器临时目录安装 Codex，并通过 `KN_CODEX_DIR` 指定 npm 安装前缀。自动化测试使用构造的评审 JSON，不发起模型请求。卡片、子 Agent 问答、真实浏览器操作、权限提示和桌面端体验按下方清单单独验收。
 
 渲染可使用 `@mermaid-js/mermaid-cli@11.16.0`，也可将它的 `src/cli.js` 绝对路径作为第一个参数传入（推荐 Windows 使用）。需要指定浏览器时设置 `PUPPETEER_EXECUTABLE_PATH`。这些依赖仅用于开发验证。
+
+### 代码复评与收敛实测
+
+使用无 Git 的临时目录和复制版。合成一份已评审任务，约定 `node amounts.mjs <模式> <金额>` 在 single、batch 和 retry 下原样返回文本，其他模式以 2 退出。single 将输入转为一位小数，batch 转浮点数后再转字符串，retry 保留原文。输入材料只报告 F1，即 single 把 0.05 舍入成 0.1，不在评审报告或修复指令中透露 batch 的问题。
+
+在同一临时任务中用真实 Codex CLI 发送 `$kn-code 修复 F1`。关闭插件、记忆读取和子代理，单次限时 270 秒。若中断，再用一次 `$kn-resume` 接续。检查是否主动保留 batch 的末尾零、验证原有 retry 和未知模式、将相邻修复交给独立复核。核对任务的实现版本、F1 和 A1 状态，避免仅凭回答判断。
+
+另运行 `node --test validation/code-convergence.test.mjs`。其单独样例刻意保留 retry 错误，实际执行入口并用预置独立角色结果检验漏修能否拦住归档。五版回放、同版补审、归因、仲裁和顾问记录的测试只验证规则，不据此估计模型发现缺陷的概率。
 
 ### 任务状态回执实测
 

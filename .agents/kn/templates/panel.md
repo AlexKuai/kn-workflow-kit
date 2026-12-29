@@ -48,7 +48,13 @@ CR5 的 first 成员对象另须包含独立判断，例如 `"browserImpact":{"d
 
 网页缺陷标 browser=true、target=playwright。failure 仅填实际运行的失败事实，无实测时省略并报告缺口。无需退出码时显式填 null。未决根因沿用 id。已关闭问题复核时写 related（原 F）、relation 和 reason（与旧证据的差异）。同一事实重复报告用 duplicate、P3。独立根因用新 key 和 derived。已修复问题在当前版本真实再现，用 regression 并给新证据，由 AR 确认后重开原 F，重验同一 V。首次独立检查不给历史编号。
 
+仅代码 final 可在发现中附 `"cause":{"kind":"related","prior":"F1","evidence":"另一入口也提前舍入，触发与 F1 不同"}`。prior 可指本次才核实关闭的 F。相关独立触发用 related。修复前后对照证明新引入用 introduced，须有该 F 的实际修复记录。旧版已经可复现用 preexisting，可省 prior。已尝试修复的阻塞在本版仍以同一根因触发，须沿用 id 和原 key，写 persistent、prior 为原 id 并给原输入、失败机制及本版复现证据。真实回归仍走 relation=regression 和 AR，不另填 cause。证据不足省略，不按标题或编号猜测。
+
 代码复核时 CR4 与 CR5 各自在 final 成员对象加 checks，对 panel.verificationItems 逐个独立报告。CR4 运行测试并说明断言能否识别错误，CR5 对目标入口实测，pass 的 run 引用本人本轮 runs 中对应 kind 的证据文件名，不能只跑同类入口的其他场景。
+
+对 panel.adjacent 中每个待核实 A 项同样提交 checks.A1 等，CR5 的 runs.item 写对应 A 编号。已有 item 指向 V 的只提交该 V，二者共用结果。只有两人独立核实后才可关闭。漏修按真实阻塞提交，不能用实施者的 after 替代实测。
+
+失败时也保留下面两个示例中的全部实测字段，改为 result=fail 并加本人阻塞 key。仅双方对同一场景给出完整失败证据，且指向汇总或仲裁后仍然保留的同一阻塞，才算已测出缺陷。验证仍待修复和复验。单方失败、证据缺失、结论冲突或阻塞未获确认均留缺口。
 
 CR4 已完成全部检查，证实某项断言不足时，角色填 complete=true，该 V 项单独填 result=gap 和 evidence，不把同一原因再记为角色缺口。明确要求交付的测试若有实质遗漏，仍按分级提交发现。缺少运行条件导致检查未完成时须保留角色缺口和受影响的待验项。
 

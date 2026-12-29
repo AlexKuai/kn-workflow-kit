@@ -99,14 +99,16 @@ export function trackRegression(t,f){
     v={id:'V'+(items.length+1),key:f.rootKey,source:f.id,regression:true,roles:['CR4','CR5']};
     items.push(v);
   }
-  if(condition(v)!==condition(data) || f.relation==='regression'){
+  const same=condition(v)===condition(data);
+  if(!same || f.relation==='regression'){
     Object.assign(v,data,{requirements:t.requirements.length,decisions:t.decisions.length,
       failedCode:t.code,review:t.reviews.length+1,plan:t.plan});
     delete v.before;
     delete v.implementation;
   }
   v.status='pending';
-  delete v.proof;
+  // 本轮双方已证实的同一失败仍需重验，但不能在登记该阻塞时抹掉刚核实的证据。
+  if(!same || !v.proof?.failed || v.proof.review!==t.reviews.length+1 || v.proof.code!==t.code)delete v.proof;
   if(failure && !intact(t,v.before?.file)){
     v.failedCode=t.code;
     saveFailure(t,v,failure,true,f.failureRole);
@@ -166,6 +168,26 @@ export function implementation(t,data){
     v.status='pending';
     delete v.proof;
   }
+  const adjacent=data.adjacent??[];
+  check(Array.isArray(adjacent),'相邻修复须按场景列出');
+  for(const raw of adjacent){
+    check(validScenario(raw) && fields(raw,['basis','trigger','before','after','test']) &&
+      t.issues.some(i=>i.id===raw.source && i.phase==='code' && i.status!=='closed') &&
+      hasText(data.handled?.[raw.source]),'相邻修复须关联本次处理的 F，提供共同约定、触发、修复前后结果和测试位置');
+    const {source,basis,trigger,target,initial,expected,unchanged,before,after,test}=raw;
+    const list=t.adjacent??=[];
+    let row=list.find(a=>a.status==='pending' && condition(a)===condition(raw));
+    if(!row){
+      row={id:'A'+(list.length+1),status:'pending'};
+      list.push(row);
+    }
+    Object.assign(row,{source,basis,trigger,target,initial,expected,unchanged,before,after,test,
+      code:t.code+1,requirements:t.requirements.length,decisions:t.decisions.length});
+    delete row.proof;
+  }
+  for(const a of t.adjacent??[])if(a.status==='pending'){
+    a.item=items.find(v=>condition(a)===condition(v))?.id;
+  }
 }
 
 export function validateChecks(p,row){
@@ -173,7 +195,7 @@ export function validateChecks(p,row){
   check(['CR4','CR5'].includes(row.role) && typeof row.checks==='object' && !Array.isArray(row.checks),
     '验证项由 CR4 和 CR5 分别核实');
   for(const [id,c] of Object.entries(row.checks)){
-    const item=p.verificationItems?.find(v=>v.id===id);
+    const item=p.verificationItems?.find(v=>v.id===id)??p.adjacent?.find(v=>v.id===id && !v.item);
     check(item && hasText(c?.evidence) && ['pass','fail','gap','retired'].includes(c.result),'未知验证项或缺少核实依据 '+id);
     if(c.result==='retired'){
       const match=/^([RD])(\d+)$/.exec(c.ref);
@@ -194,11 +216,27 @@ export function validateChecks(p,row){
   }
 }
 
+// 失败也必须有同一场景的测试和入口实测，且两人所指的阻塞经过合并、仲裁后确实保留。
+function measuredFailure(v,a,b,runs,retained){
+  if(a?.result!=='fail'||b?.result!=='fail'||!retained(a.key,b.key) ||
+    !fields(a,['test','assertion','actual']) || !exitStatus(a.exitCode))return false;
+  const matches=(runs??[]).filter(run=>run.evidence===b.run);
+  const [run]=matches;
+  return matches.length===1 && run.kind===v.target && run.item===v.id && run.trigger===v.trigger &&
+    run.expected===v.expected && hasText(run.actual) && exitStatus(run.exitCode);
+}
+
 // 两位分别提交，主会话的实现记录、其他入口的实测均不能替代。
-export function verifyItems(t,p,reports,gaps,unavailable){
+export function verifyItems(t,p,reports,gaps,unavailable,retained=()=>false){
   const cr4=reports.find(r=>r.role==='CR4'),cr5=reports.find(r=>r.role==='CR5');
-  for(const item of p.verificationItems??[]){
-    const v=t.verificationItems.find(x=>x.id===item.id);
+  for(const item of [...p.verificationItems??[],...p.adjacent??[]]){
+    const v=(item.id.startsWith('A')?t.adjacent:t.verificationItems).find(x=>x.id===item.id);
+    if(v.item){
+      const shared=p.verificationItems.find(x=>x.id===v.item);
+      Object.assign(v,{status:shared.status,proof:shared.proof});
+      Object.assign(item,v);
+      continue;
+    }
     const a=cr4?.checks?.[v.id],b=cr5?.checks?.[v.id];
     const complete=!unavailable && cr4?.complete && cr5?.complete;
     const retired=complete && a?.result==='retired' && b?.result==='retired' && a.ref===b.ref;
@@ -211,11 +249,15 @@ export function verifyItems(t,p,reports,gaps,unavailable){
     v.status=retired?'retired':!missingBefore && complete && a?.result==='pass' && b?.result==='pass'?'verified':'pending';
     v.proof={code:t.code,review:t.reviews.length+1,CR4:a,CR5:b};
     Object.assign(item,v);
-    if(pending(v))gaps.push(v.id+' 未完成独立核实，CR4 '+(a?.result??'缺失')+'，CR5 '+(b?.result??'缺失'));
+    if(pending(v)){
+      if(complete && !missingBefore && measuredFailure(v,a,b,cr5.runs,retained))v.proof.failed=true;
+      else gaps.push(v.id+' 未完成独立核实，CR4 '+(a?.result??'缺失')+'，CR5 '+(b?.result??'缺失'));
+    }
   }
 }
 
 export function checkArchive(t){
+  check(!t.adjacent?.some(pending),'尚有未独立核实的相邻修复，不能归档');
   check(proofIntact(t),'评审证据已变化，请重新评审');
   check(activeItems(t).every(v=>v.status==='verified' && v.proof?.code===t.code),'尚有必须验证的移交项，不能归档');
 }

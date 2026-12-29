@@ -42,6 +42,27 @@ function history(r){
     return '- '+id+(prior?' · 原 '+prior.level+' · '+text(prior.title):'')+' · '+state;
   });
   for(const f of r.duplicates??[])lines.push('- '+f.related+' · '+(f.relation==='rejected'?'已拒绝':'重复')+' · '+text(f.reason));
+  const c=r.codeConvergence;
+  if(c){
+    lines.push('- 本次新增阻塞 '+c.added+'，当前高影响 '+c.high+'，关闭旧项 '+c.closed+
+      '。连续完整阻塞 '+c.streak+' 版'+(c.complete?'。':'，本次有缺口不计入。'));
+    if(c.trend.length>1)lines.push('- 实现版本 · 阻塞 / 高影响　'+c.trend.map(x=>'v'+x.code+' '+
+      (x.blockers??'未知')+' / '+(x.high??'未知')).join(' → '));
+    if(c.existing || c.created.length)lines.push('- 既有验证通过 '+c.verified+'/'+c.existing+
+      (c.created.length?'，本次新增回归待验 '+c.created.join('、'):''));
+    const kinds={related:'同约定不同触发',introduced:'修复引入',preexisting:'旧问题迟发现',persistent:'同一根因仍存在',regression:'真实回归'};
+    for(const a of c.causes.filter(x=>x.kind!=='unknown'))
+      lines.push('- '+a.id+' · '+kinds[a.kind]+(a.prior?' · '+a.prior:'')+' · '+text(a.evidence));
+    const unknown=c.causes.filter(x=>x.kind==='unknown');
+    if(unknown.length)lines.push('- 来源未明 · '+unknown.map(x=>x.id).join('、'));
+    for(const g of c.groups)lines.push('- 共同约定 · '+g.ids.join('、')+' · '+text(g.basis));
+    if(c.trigger)lines.push('- **收敛分析**　'+text(c.strategy));
+  }
+  for(const a of r.adjacent??[]){
+    lines.push('- '+a.id+' · '+a.source+' 相邻修复 · '+verification[a.status]+(a.item?' · 共用 '+a.item:'')+
+      ' · '+[a.basis,a.trigger,a.before+' → '+a.after,a.test].map(text).join(' · '));
+    if(!a.item)for(const role of ['CR4','CR5'])lines.push('  - '+role+' · '+text(a.proof?.[role]?.evidence??'缺少依据'));
+  }
   return lines.join('\n');
 }
 

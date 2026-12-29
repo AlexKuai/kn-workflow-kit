@@ -1,4 +1,4 @@
-const core=['rules','auto-plan','convergence','panel','verification','explore'];
+const core=['rules','auto-plan','convergence','code-convergence','panel','verification','explore'];
 const other=['config','domains','explore-output','external','project','advisor','guidance','questions','naming','review-output','task-status','runtime','threads','store','workspace'];
 const metrics=[['Line','行',90],['Function','函数',95],['Branch','分支',85]];
 const script=name=>'.agents/kn/scripts/'+name+'.mjs';
