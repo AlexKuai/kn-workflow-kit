@@ -88,4 +88,4 @@ current 填本人独立执行的[测试结果](../workflows/project.md#实现前
 
 ## finish
 
-将补充分析写入 operation.draft，无补充写“无”。不要在草稿中另写发现、统计表、推理配置和菜单。用 `{"runtime":{"main":{"model":null,"effort":null,"source":"实际来源"}}}` 替换 payload，运行 `CLI finish <operation.id>`。不自行提交 review、reviewer 或新决定。脚本生成 review、runtime.reviewers、归档报告和回执正文 reviewMarkdown。若未能完成固定角色，改用 unavailable 并保留证据。
+将补充分析写入 operation.draft，无补充写“无”。不要在草稿中另写发现、统计表、推理配置和菜单。用 `{"runtime":{"main":{"model":null,"effort":null,"source":"实际来源"}}}` 替换 payload，运行 `CLI finish <operation.id>`。不自行提交 review、reviewer 或新决定。脚本生成 review、runtime.reviewers、归档报告和回执正文 reviewMarkdown。代码评审返回十节精简回执，规划评审返回前七节详细正文。若未能完成固定角色，改用 unavailable 并保留证据。

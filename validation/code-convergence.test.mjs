@@ -57,7 +57,8 @@ test('新样例 · 单笔舍入牵连批量和重试，跨实现保留相邻修�
     cause:{kind:'related',prior:'F1',evidence:'同一约定，重试入口不同'}}],{checks:{A1:check('pass')}}));
   assert.equal(result.state,'code-blocked');
   assert.deepEqual(result.lastReview.gaps,[]);
-  assert.match(result.reviewMarkdown,/A1.*已验证/);
+  assert.match(result.reviewMarkdown,/相邻修复.*1\/1/);
+  assert.match(fs.readFileSync(path.join(s.dir(),result.completed),'utf8'),/A1.*已验证/);
   assert.equal(result.lastReview.codeConvergence.trigger,null);
   s.ok('code');
   program([]);
@@ -90,7 +91,8 @@ test('独立复核确认的失败属于完整阻塞，非同场景、缺测试�
   assert.equal(p.adjacent[0].item,'V1');
   const passed=s.finish(report([],{resolved:{F1:'已查证'},checks:{V1:check('pass')}}));
   assert.equal(passed.state,'code-pass');
-  assert.match(passed.reviewMarkdown,/A1.*V1/);
+  assert.match(passed.reviewMarkdown,/相邻修复.*1\/1/);
+  assert.match(fs.readFileSync(path.join(s.dir(),passed.completed),'utf8'),/A1.*V1/);
   s.ok('done');
 });
 
