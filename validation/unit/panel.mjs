@@ -418,3 +418,40 @@ test('[回归] 同根因最高等级和实际失败来自两位评审者时复�
   c.arbitrate({size:{choice:'CR1',evidence:'只有初始场景匹配'}});
   assert.equal(c.result().findings[0].regression.failure,undefined);
 });
+
+test('实测失败按仲裁后的阻塞根因核对，异名同根可合并，驳回、单方或异因仍为缺口',()=>{
+  for(const mode of ['merge','dismiss','other','missing','gap','pass','different']){
+    const {t,p,review,send,arbitrate,result}=group('code',t=>{
+      t.op.quality=true;
+      t.verificationItems=[{id:'V1',status:'pending',trigger:'金额',expected:'40',target:'cli'}];
+    });
+    const f={...finding(),basis:'R1',mechanism:'提前舍入',highImpact:false};
+    const four={checks:{V1:{result:'fail',evidence:'实际 4',test:'node test',assertion:'40',actual:'4',exitCode:1,key:'精度'}}};
+    const five={checks:{V1:{result:'fail',key:'金额',evidence:'实测 4',run:'run.txt'}},runs:[{
+      item:'V1',trigger:'金额',kind:'cli',entry:'读回',expected:'40',actual:'4',exitCode:0,evidence:'run.txt'}]};
+    if(mode==='missing')delete five.checks;
+    if(mode==='gap')five.checks.V1.result='gap';
+    if(mode==='pass')five.checks.V1.result='pass';
+    if(mode==='different')five.runs[0].trigger='另一场景';
+    artifact(t,p.folder+'/run.txt','4');
+    review({CR4:[f],CR5:[{...f,key:'金额'}]},{CR4:four,CR5:five});
+    send('reconcile',{groups:mode==='other'?[]:[['精度','金额']],disputes:mode==='dismiss'?{精度:'涉及旧版本'}:{}});
+    if(mode==='dismiss')arbitrate({精度:{choice:'dismiss',evidence:'非当前行为'}});
+    const r=result();
+    assert.equal(r.gaps.length,mode==='merge'?0:1,mode);
+    assert.equal(r.verificationItems[0].status,'pending');
+    assert.equal(Boolean(r.verificationItems[0].proof.failed),mode==='merge');
+  }
+});
+
+test('只向复核移交未核实的相邻修复，初审拒绝带入历史归因与 A 结果',()=>{
+  const {p,register,submit}=group('code',t=>{
+    t.op.quality=true;
+    t.adjacent=[{id:'A1',status:'verified'},{id:'A2',status:'pending',target:'api'}];
+  });
+  assert.deepEqual(p.adjacent.map(a=>a.id),['A2']);
+  register();
+  assert.ok(p.targets.includes('api'));
+  assert.throws(()=>submit('first','CR4',[],{checks:{A2:{}}}),/初审/);
+  assert.throws(()=>submit('first','CR1',[{...finding(),cause:{kind:'related'}}]),/初审/);
+});

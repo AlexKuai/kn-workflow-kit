@@ -90,19 +90,20 @@ function sandbox(ctx,plugin){
           failure:{method:'review',entry:'输入 0.05',actual:'输出 0',exitCode:0}}}:{})}));
     const author=review.baseline?.result==='defect'?'CR4':ids[0].role;
     const first=ids.map(id=>({...id,summary:'独立检查',browserImpact:id.role==='CR5'?browserImpact:undefined,
-      findings:id.role===author?findings.map(({id,outside,...f})=>f):[]}));
+      findings:id.role===author?findings.map(({id,outside,cause,...f})=>f):[]}));
     error=send('first',{members:first});
     if(error)return error;
     const runs=[];
     if(entry==='cli'||(review.browser?.tool==='playwright' && review.browser.ran===true && review.browser.evidence?.trim())){
       fs.writeFileSync(path.join(dir,op.panel.folder,'run.txt'),review.browser?.evidence||'test');
-      const item=op.panel.verificationItems?.find(v=>v.target===entry);
+      const item=[...op.panel.verificationItems??[],...op.panel.adjacent??[]].find(v=>v.target===entry);
       runs.push({kind:entry,entry:'fixture',expected:item?.expected??'result',actual:'result',evidence:'run.txt',
         item:item?.id,trigger:item?.trigger,exitCode:0});
     }
     const coverage=Object.fromEntries(Object.keys(op.panel.scope).map(k=>[k,'checked']));
     error=send('final',{members:first.map((row,i)=>({...row,complete:review.complete,gap:review.gap,coverage,
-      findings:row.role===author?findings:[],resolved:i?{}:review.resolved,runs:row.role==='CR5'?runs:undefined,
+      findings:row.role===author||review.confirmFailure&&['CR4','CR5'].includes(row.role)?findings:[],
+      resolved:i?{}:review.resolved,runs:row.role==='CR5'?runs:undefined,
       baseline:row.role==='CR4'?review.baseline:undefined,
       checks:['CR4','CR5'].includes(row.role)?review.checks:undefined}))});
     return error||send('reconcile',{});

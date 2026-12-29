@@ -226,3 +226,48 @@ test('[回归] 阻塞依据和高影响分级，原始失败不能被补录覆�
   assert.equal(v.status,'pending');
   assert.match(gaps[0],/修复前/);
 });
+
+test('同一相邻场景只登记一次，完全匹配时共用 V，缺证不可归档，独立核实后不再移交',()=>{
+  const {t,p,item,reports}=pair();
+  t.issues=[{id:'F1',phase:'code',status:'open'}];
+  const raw={target:item.target,trigger:item.trigger,expected:item.expected,initial:'初始',unchanged:'其他记录不动',
+    source:'F1',basis:'R1',before:'0',after:'0.05',test:'test.js'};
+  const data={adjacent:[raw],handled:{F1:'调整计算'},verification:{V1:'已调整'}};
+  implementation(t,data);
+  assert.equal(t.adjacent[0].item,undefined);
+  Object.assign(item,{initial:raw.initial,unchanged:raw.unchanged});
+  implementation(t,data);
+  assert.equal(t.adjacent.length,1);
+  assert.equal(t.adjacent[0].item,'V1');
+  assert.throws(()=>checkArchive(t),/相邻/);
+  p.adjacent=structuredClone(t.adjacent);
+  assert.throws(()=>validateChecks(p,{...reports[0],checks:{A1:pass}}),/未知/);
+  verifyItems(t,p,reports,[]);
+  assert.equal(t.adjacent[0].status,'verified');
+  checkArchive(t);
+  assert.throws(()=>implementation(t,{...data,adjacent:{}}),/相邻/);
+  assert.throws(()=>implementation(t,{...data,adjacent:[{...raw,source:'F2'}]}),/相邻/);
+  implementation(t,{...data,adjacent:[{...raw,initial:'新场景'}]});
+  assert.equal(t.adjacent[1].item,undefined);
+  p.adjacent=[t.adjacent[1]];
+  const absent=[];
+  verifyItems(t,p,reports,absent);
+  assert.match(absent[0],/A2/);
+  for(const report of reports)report.checks.A2=pass;
+  verifyItems(t,p,reports,[]);
+  assert.equal(t.adjacent[1].status,'verified');
+});
+
+test('仅凭两份 fail 不代表仲裁已确认，原场景再次失败保留当次失败核实记录',()=>{
+  const {t,p,reports}=pair();
+  for(const report of reports)report.checks.V1={result:'fail',key:'a',evidence:'失败'};
+  const gaps=[];
+  verifyItems(t,p,reports,gaps);
+  assert.equal(gaps.length,1);
+  const high={id:'F1',trigger:caseA.trigger,rootKey:'retry',regression:{...caseA,failure:before}};
+  const v=trackRegression(t,high);
+  const proof={review:t.reviews.length+1,code:t.code,failed:true};
+  v.proof=proof;
+  assert.equal(trackRegression(t,high).proof,proof);
+  assert.equal(trackRegression(t,{...high,trigger:'另一场景'}).proof,undefined);
+});

@@ -155,6 +155,7 @@ function reviewDecision(r,command){
   else if(advice)reasons.push('0 项阻塞');
   if(last.unavailable)reasons.push('独立评审不可用');
   if(!plan && last.baseline?.result==='existing')reasons.push('保留已核实的已有失败');
+  if(!plan && last.codeConvergence?.trigger)reasons.push('已触发收敛分析，下一次实现将先调整修复策略');
   if(gaps.length)reasons.push(gapSummary(gaps,blockers.length<3));
   if(suggestions.length)reasons.push(suggestions.length+' 项非阻塞建议');
   if(plan){

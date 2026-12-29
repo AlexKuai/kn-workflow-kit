@@ -7,7 +7,8 @@ import {reported} from './runtime.mjs';
 import {threadWindow} from './threads.mjs';
 
 const blockers=t=>t.issues.filter(i=>i.phase==='plan' && i.level!=='P3' && i.status!=='closed');
-const current=t=>t.op?.action==='plan' && t.autoPlan?.advisor?.plan===t.plan?t.autoPlan.advisor:null;
+const current=t=>t.op?.action==='code'?t.op.consultant:
+  t.op?.action==='plan' && t.autoPlan?.advisor?.plan===t.plan?t.autoPlan.advisor:null;
 const decision=(t,d)=>typeof d==='string' && /^D[1-9]\d*$/.test(d) && Number(d.slice(1))<=t.decisions.length;
 
 export function requestAdvisor(t){
@@ -21,6 +22,13 @@ export function requestAdvisor(t){
 export function advisorInput(t){
   const a=current(t);
   if(!a)return;
+  if(a.role==='CA'){
+    const issues=t.issues.filter(i=>i.phase==='code' && i.status!=='closed' && i.level!=='P3');
+    if(a.status==='registered')return {requirements:t.requirements,decisions:t.decisions,
+      conditions:issues.map(({basis,trigger,location,evidence,impact})=>({basis,trigger,location,evidence,impact}))};
+    if(a.status==='first')return {attempts:issues.map(({id,mechanism,repairs,fix})=>({id,mechanism,repairs,fix}))};
+    return;
+  }
   if(a.status==='registered'){
     const conditions=blockers(t).map(({requiredProperty,trigger,evidence,impact})=>({requiredProperty,trigger,evidence,impact}));
     return {requirements:t.requirements,decisions:t.decisions,conditions};
@@ -34,47 +42,67 @@ export function advisorInput(t){
 }
 
 export function advisorStep(t,stage,data){
+  if(t.op.action==='code' && t.op.diagnosis && !t.op.repair && !t.op.consultant &&
+    (stage==='register'||stage==='unavailable'))t.op.consultant={role:'CA',status:'pending'};
   const a=current(t);
-  check(a && a.status!=='unavailable','当前没有待处理的 PA 步骤');
+  const role=a?.role??'PA';
+  check(a && !t.op.repair && a.status!=='unavailable','当前没有待处理的 '+role+' 步骤');
   if(a.status==='complete'){
     let intact=true;
     try{load(t,a.first);load(t,a.final);}catch{intact=false;}
-    check(stage==='unavailable' && !intact,'不能替换或丢弃已完成的 PA 报告');
+    check(stage==='unavailable' && !intact,'不能替换或丢弃已完成的 '+role+' 报告');
   }
   requireAnswered(t.op);
   if(stage==='unavailable'){
-    check(hasText(data),'必须记录 PA 缺口');
+    check(hasText(data),'必须记录 '+role+' 缺口');
     a.status='unavailable';
     a.gap=data;
     return;
   }
   const {agent,independent,runtime,main}=data;
   if(stage==='register'){
-    check(a.status==='pending' && independent===true && hasText(agent) && agent===agent.trim(),'必须新建一位独立 PA');
+    check(a.status==='pending' && independent===true && hasText(agent) && agent===agent.trim(),'必须新建一位独立 '+role);
     const used=t.reviewAgents??=[];
     check(hash(agent)!==t.owner && !used.includes(agent) &&
-      !t.reviews.some(r=>r.agent===agent || r.agents?.includes(agent)),'PA 不可复用主会话或评审者');
+      !t.reviews.some(r=>r.agent===agent || r.agents?.includes(agent)),role+' 不可复用主会话或评审者');
     compatible([main,runtime]);
     used.push(agent);
     Object.assign(a,{agent,main:reported(main),runtime:reported(runtime),threadWindow:threadWindow(t.op),
       status:'registered',folder:'evidence/'+t.op.id});
     return;
   }
-  check(agent && agent===a.agent,'PA 身份不符');
+  check(agent && agent===a.agent,role+' 身份不符');
   if(stage==='first'){
-    check(a.status==='registered' && hasText(data.analysis),'先登记 PA 并提交独立分析');
-    a.first=record(t,a,{role:'PA',agent,analysis:data.analysis},stage);
+    check(a.status==='registered' && hasText(data.analysis),'先登记 '+role+' 并提交独立分析');
+    a.first=record(t,a,{role,agent,analysis:data.analysis},stage);
     a.status='first';
     return;
   }
-  check(stage==='final' && a.status==='first','须先保存 PA 独立分析');
+  check(stage==='final' && a.status==='first','须先保存 '+role+' 独立分析');
   load(t,a.first);
   const {rootCause,alternatives,decisions,recommendation,verification}=data;
   check([rootCause,recommendation,verification].every(hasText) && Array.isArray(alternatives) && alternatives.length &&
     alternatives.every(v=>hasText(v?.solution) && hasText(v?.tradeoffs)) &&
     Array.isArray(decisions) && decisions.every(d=>decision(t,d)),'须列出根因、替代设计与取舍、关联决定、推荐和验证方法');
-  a.final=record(t,a,{role:'PA',agent,rootCause,alternatives,decisions,recommendation,verification},stage);
+  a.final=record(t,a,{role,agent,rootCause,alternatives,decisions,recommendation,verification},stage);
   a.status='complete';
+}
+
+export function archiveRepair(t,data){
+  check(!['advisor','advisorResponse','repair','diagnosis'].some(k=>Object.hasOwn(data,k)) &&
+    !Object.hasOwn(data.runtime,'advisor'),'修复策略和顾问记录须由独立步骤生成');
+  const {repair,diagnosis,consultant:a}=t.op;
+  if(!diagnosis)return;
+  check(!data.decisions?.length,'修复策略相关决定须先通过问答记录');
+  Object.assign(data,{repair,diagnosis});
+  if(!a)return;
+  if(a.status==='complete'){
+    compatible([data.runtime.main,a.main,a.runtime]);
+    load(t,a.first);
+    load(t,a.final);
+  }
+  data.advisor=a;
+  if(a.agent)data.runtime.advisor={...reported(a.runtime),role:'CA',agent:a.agent,status:a.status,threadWindow:a.threadWindow};
 }
 
 export function invalidateAdvisor(t){

@@ -168,6 +168,7 @@ export function result(t,extra={},{showCheckpoint=false}={}) {
     ...(t?.exploration && {exploration:t.exploration,phase:t.state}),
     revision:t?.revision, autoPlan:active?.autoPlan, advisorInput:t?advisorInput(t):undefined, operation:t?.op, pendingQuestion:pendingQuestion(t?.op),
     issues:t?.issues.filter(i=>i.status !== 'closed'),
+    adjacent:t?.adjacent?.filter(v=>v.status==='pending'),
     verificationSummary:t && verificationSummary(active.verificationItems),
     verificationItems:active?.verificationItems,testMatrix:t?.artifacts.findLast(a=>a.action==='plan')?.matrix?.path,
     lastReview:t?.reviews.at(-1), latestPlan:t?.artifacts.findLast(a=>a.action === 'plan')?.path,
