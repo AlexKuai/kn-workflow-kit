@@ -4,6 +4,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {sandbox,report,issue} from './fixture.mjs';
 
+// macOS 的临时目录可从 /var 和 /private/var 访问，子进程的工作目录会解析别名。
+function checkLinks(md,dir,expected){
+  const files=[...md.matchAll(/\]\(([^)]+)\)/g)].map(([,url])=>{
+    const link=decodeURIComponent(url);
+    assert.ok(path.isAbsolute(link),link);
+    assert.doesNotMatch(link,/\\/);
+    return fs.realpathSync(link);
+  });
+  assert.deepEqual(files,expected.map(file=>fs.realpathSync(path.join(dir,file))));
+}
+
 function compact(md){
   assert.doesNotMatch(md,/\| 项目 \| 当前状态 \|/);
   for(const title of ['任务状态','本次推理配置','接下来可以执行'])
@@ -21,8 +32,7 @@ test('App 规划到 CLI 接续同一任务，当前文档可定位，旧档与�
   compact(md);
   assert.match(md,/\| 命令 \| 参数 \| 执行效果 \|/);
   assert.match(md,/\$kn-code.*选填.*跳过.*规划评审/);
-  const links=[...md.matchAll(/\]\(([^)]+)\)/g)].map(m=>decodeURIComponent(m[1]));
-  assert.deepEqual(links,['plans/v1.md','plans/v1.tests.md'].map(file=>path.join(s.dir(),file).replaceAll('\\','/')));
+  checkLinks(md,s.dir(),['plans/v1.md','plans/v1.tests.md']);
   const archive=()=>fs.readFileSync(path.join(s.dir(),r.completed),'utf8');
   s.ok('review-plan');
   const r=s.finish(report());
@@ -54,8 +64,8 @@ test('App 规划到 CLI 接续同一任务，当前文档可定位，旧档与�
   copy.bind({KN_SESSION_ID:'console',KN_VIEW:'app'});
   const moved=copy.ok('status').receiptMarkdown;
   assert.match(moved,/迁移%20%28工作区%29%20%23100%25-/);
-  for(const file of ['plans/v1.md','implementations/v1.md','reviews/2-code.md'])
-    assert.ok(decodeURIComponent(moved).includes(copy.at('.kn','tasks',start.task,file).replaceAll('\\','/')),file);
+  checkLinks(moved,copy.at('.kn','tasks',start.task),
+    ['plans/v1.md','plans/v1.tests.md','implementations/v1.md','reviews/2-code.md']);
   assert.doesNotMatch(moved,/\$kn:done/);
   assert.match(moved,/⭐ 推荐 .\$kn-done/);
   const done=s.ok('done');
