@@ -12,8 +12,8 @@ const main={model:'test',effort:'high',source:'fixture'};
 function report(findings=[],other={}) {
   return {agent:randomUUID(),independent:true,coverage:'task',complete:true,findings,...other};
 }
-function sandbox(ctx,plugin){
-  const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'kn 工作 目录-'));
+function sandbox(ctx,plugin,prefix='kn 工作 目录-'){
+  const cwd=fs.mkdtempSync(path.join(os.tmpdir(),prefix));
   ctx.after(()=>fs.promises.rm(cwd,{recursive:true,force:true,maxRetries:4}));
   const at=(...p)=>path.join(cwd,...p);
   // Windows 上逐个复制文件，并用异步 rm 清理，避免早期 Node 跳过中文路径。
@@ -33,7 +33,7 @@ function sandbox(ctx,plugin){
     // 清除宿主会话和搜索路径，Windows 环境变量名不区分大小写。
     for(const key of Object.keys(env)) {
       if(['PATH','KN_SESSION_ID','CODEX_THREAD_ID','CODEX_SESSION_ID','CODEX_HOME','CODEX_SQLITE_HOME',
-        'KN_CONFIG_DIAGNOSTICS'].includes(key.toUpperCase())) delete env[key];
+        'KN_VIEW','KN_CONFIG_DIAGNOSTICS'].includes(key.toUpperCase())) delete env[key];
     }
     env.CODEX_HOME=at('.codex','home');
     Object.assign(env,typeof id==='string'?{KN_SESSION_ID:id}:id);

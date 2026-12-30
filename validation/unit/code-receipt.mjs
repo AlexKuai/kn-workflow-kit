@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {artifact} from './fixture.mjs';
 import {renderCodeReceipt} from '../../.agents/kn/scripts/code-receipt.mjs';
 import {renderReview,renderArchive} from '../../.agents/kn/scripts/review-output.mjs';
 import {decisionSummary} from '../../.agents/kn/scripts/guidance.mjs';
@@ -46,6 +47,7 @@ test('[精简回执] 五版样例的第五版逐项对照会话和归档，普�
   const lastReview={...context.lastReview,codeConvergence:r.codeConvergence,newIssues:findings.map(f=>f.id)};
   const out={...context,lastReview,state:'code-blocked',issues:findings.map(f=>({...f,phase:'code'}))};
   out.decisionSummary=decisionSummary(out);
+  artifact({id:out.task},out.completed,'评审');
   const live=renderCodeReceipt(r,out);
   const detail=renderReview(r,context.lastReview,items);
   const archive=renderArchive(detail,{review:r,runtime:context.runtime},context.lastReview,'补充分析正文',context.taskStatusMarkdown);
@@ -66,7 +68,7 @@ test('[精简回执] 五版样例的第五版逐项对照会话和归档，普�
   assert.match(live,/CLI 4 条.*类库 31 条/);
   assert.match(live,/无需 Playwright/);
   assert.match(live,/需求 1.*规划行 89.*测试矩阵行 43.*变更文件 62/);
-  assert.ok(live.includes('[完整评审报告](./.kn/tasks/KN-20261229-示例/reviews/8-code.md)'));
+  assert.ok(live.includes('完整评审报告 `.kn/tasks/KN-20261229-示例/reviews/8-code.md`'));
   assert.match(archive,/关闭依据F26[\s\S]*本轮实际入口的完整证据[\s\S]*运行原文30[\s\S]*补充分析正文/);
   assert.doesNotMatch(archive,/接下来可以执行|本次不能归档/);
   assert.doesNotMatch(live,/关闭依据F|当前断言的完整结果|运行原文|复现证据|proof\d+\.txt/);
@@ -166,6 +168,7 @@ test('自动实现的末次回执逐步列出角色与停止依据，历史复�
     diagnosis:{failed:[{id:'F1',attempts:[{code:4,response:'改入口',failure:'仍少一位'},{code:5,response:'改写入',failure:'仍舍入'}]}]},
     repair:{analysis:'转换发生更早',stop:'原始输入不可用'}};
   const render=steps=>renderCodeReceipt(base,{...context,autoCode:{steps,reviews:steps.length?2:0,reason:'stalled',stopped}});
+  for(const s of [prior,implementation,last,stopped])artifact({id:context.task},s.path,'归档');
   const md=render([prior,implementation,last]);
   for(const s of [prior,implementation,last,stopped])assert.ok(md.includes(s.path));
   assert.match(md,/评审 v4 · AR .*已完成/);

@@ -507,15 +507,20 @@ test('单文件 setup 不接受附加参数，已有安装锁时不修改锁',ct
 
 test('插件版自动实现可接续，唯一推荐使用插件前缀',ctx=>{
   const s=sandbox(ctx,installFixture(ctx));
+  s.bind({KN_SESSION_ID:'one',KN_VIEW:'app'});
   const plan=s.doPlan();
+  assert.match(plan.receiptMarkdown,/\[规划 v1\]\(.*plans\/v1.md\)/);
+  assert.match(plan.receiptMarkdown,/\| 命令 \| 参数 \| 执行效果 \|[\s\S]*\$kn:auto-code/);
   assert.match(plan.next.find(x=>x.command==='$kn:auto-code').description,/跳过.*规划评审/);
   const start=s.ok('auto-code');
   assert.equal(start.operation.action,'code');
   const next=s.finish();
   assert.equal(next.operation.action,'review-code');
   s.ok('pause');
+  s.bind('one');
   assert.equal(s.ok('resume',start.task).autoCode.id,start.autoCode.id);
   const done=s.finish(report());
+  assert.doesNotMatch(done.reviewMarkdown,/\| 命令 \||\]\(/);
   assert.match(done.reviewMarkdown,/⭐ 推荐 .\$kn:done/);
   assert.doesNotMatch(done.reviewMarkdown,/\$kn-/);
   assert.equal(done.autoCode.reason,'ready');

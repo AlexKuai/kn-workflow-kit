@@ -12,7 +12,7 @@ export const operationName=t=>runningCode(t)?'自动实现':t.autoPlan && !t.aut
 const carry={
   coded:'上轮代码尚未通过评审，保留未决问题。',
   'code-incomplete':'上轮代码评审未完成，保留未决问题。',
-  'code-blocked':'保留上轮代码的阻塞问题，后续仍须复核。',
+  'code-blocked':'保留阻塞，仍须复核。',
   'code-advice':'保留上轮代码评审建议。'
 };
 
@@ -41,7 +41,7 @@ function planning(task,t,inspection,auto){
   }
   if(inCode(task)){
     const warning=carry[changed?task.state:t.state];
-    return '在当前任务开启第 '+round+' 轮需求，'+(changed?'按明确依据重建':'生成')+version+end+
+    return '开启第 '+round+' 轮，'+(changed?'按明确依据重建':'生成')+version+end+
       (warning?'\n'+warning:'');
   }
   const same='在第 '+round+' 轮';
@@ -56,13 +56,13 @@ function implementation(t){
   const edit={
     coded:'继续修改',
     'code-advice':'按评审建议修改',
-    'code-blocked':'修复评审指出的问题，更新',
+    'code-blocked':'修复阻塞，更新',
     'code-incomplete':'针对验证缺口补充'
   };
   let text;
   if(inCode(t))text=edit[t.state]+'实现 v'+t.code+'，生成实现 v'+(t.code+1)+'。';
   else{
-    const prefix=t.state==='planned'?'跳过本次规划评审，按':t.state==='plan-advice'?'保留评审建议，按':'按已通过的';
+    const prefix=t.state==='planned'?'跳过规划评审，按':t.state==='plan-advice'?'保留评审建议，按':'按已通过的';
     text=prefix+'规划 v'+t.plan+(t.code?' 继续实现。':' 开始实现。');
   }
   const notes=[];
@@ -81,19 +81,19 @@ function describe(action,task,{active:t,inspection,hasTasks}){
         const hint=direction && !/[\r\n\u2028\u2029⭐]|\$kn[:-]/i.test(direction)?' 可先讨论「'+direction+'」。':'';
         return '继续探索 e'+t.exploration.version+'，可补充、确认或撤回待移交的需求。'+hint;
       }
-      return '在当前任务探索一个主题，保留原阶段进度。';
+      return '探索新主题，保留原阶段进度。';
     case 'plan':
     case 'auto-plan':return planning(task,t,inspection,action==='auto-plan');
-    case 'review-plan':return '由四位新的独立评审者'+reviewVerb(t,'plan')+'规划 v'+t.plan+'。';
+    case 'review-plan':return '四位新评审者独立'+reviewVerb(t,'plan')+'规划 v'+t.plan+'。';
     case 'code':return implementation(t);
     case 'auto-code':{
       const first=autoCodeEntry(t,inspection)==='review-code'?'先评审现有实现 v'+t.code+'。':
         t.state==='code-blocked'?'先修复当前阻塞，再复评。':implementation(t);
-      return first+'自动实现与修复，最多完成三次代码评审，不自动归档。';
+      return first+'自动修复，最多完成三次评审，不自动归档。';
     }
-    case 'review-code':return '由五位新的独立评审者'+reviewVerb(t,'code')+'实现 v'+t.code+' 的累计变更并验证实际入口。';
-    case 'status':return t?'查看任务状态、进度和未决问题。':'查看未结束的任务及绑定情况。';
-    case 'pause':return '暂停当前任务，保留进度并解绑。';
+    case 'review-code':return '五位新评审者独立'+reviewVerb(t,'code')+'实现 v'+t.code+' 累计变更，实测入口。';
+    case 'status':return t?'查看完整状态和未决问题。':'查看未结束的任务及绑定情况。';
+    case 'pause':return '暂停，保留进度并解绑。';
     case 'resume':
       if(!t)return hasTasks?'选择并恢复未结束的任务，绑定到当前会话。':'当前没有可恢复的任务。';
       if(inspection.planChanged)return '恢复检查点并核对规划外改，失效的操作将停止。';

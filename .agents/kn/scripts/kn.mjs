@@ -10,6 +10,7 @@ import {decisionSummary} from './guidance.mjs';
 import {renderTaskStatus} from './task-status.mjs';
 import {renderReview,renderArchive,outsideLines,testLines} from './review-output.mjs';
 import {renderCodeReceipt} from './code-receipt.mjs';
+import {renderFooter} from './receipt.mjs';
 import {projectHints,planProject,recordBaseline,finishTests} from './project.mjs';
 import {confirmChanges,describeTarget} from './external.mjs';
 import {renderCoverage,explorationLinks,writeExploreSummary} from './explore-output.mjs';
@@ -28,9 +29,14 @@ const entry = planning || cmd==='explore';
 const named = entry && args.length>1 && args[0] === '--title';
 const input = named ? args[3] : args.join(' ').trim();
 const mine = () => all().find(t => t.owner === session);
+const app=process.env.KN_VIEW==='app';
 function output(data){
   if(!data.error && !data.decisionSummary && (cmd==='status' || (data.reviewMarkdown && !data.operation)))
     data={decisionSummary:decisionSummary(data),...data};
+  if(!data.reviewMarkdown && (!data.operation || cmd==='status' || data.error)){
+    const full=!data.error && (cmd==='status' || data.restored || data.released);
+    data={receiptMarkdown:renderFooter(data,{app,full}),...data};
+  }
   console.log(JSON.stringify(data,null,2));
 }
 const phases = ['plan','code','review-plan','review-code','explore'];
@@ -82,6 +88,14 @@ function recheckBeforeRepair(t,env){
   return true;
 }
 
+function recentDocuments(t){
+  return {
+    explorationLinksMarkdown:explorationLinks(t,false,app),
+    latestCode:t?.artifacts.findLast(a=>a.action==='code')?.path,
+    latestReview:t?.artifacts.findLast(a=>a.action==='review-code'||a.action==='review-plan')?.path
+  };
+}
+
 function resume(t) {
   let target = t;
   if (!target) {
@@ -104,7 +118,7 @@ function resume(t) {
     if(target.autoPlan)target.autoPlan.reason='plan-changed';
     if(runningCode(target))target.autoCode.reason='plan-changed';
     save(target,'invalidated',{old:was,reason:'plan-changed'});
-    return result(target,{restored:true,invalidated:was.action});
+    return result(target,{restored:true,invalidated:was.action,...recentDocuments(target)});
   }
   if(was && runningCode(target)){
     const env=inspect(target);
@@ -130,7 +144,7 @@ function resume(t) {
     target.op.previousDraft = was.draft;
   }
   save(target,'resume',{interrupted:was?.action});
-  return result(target,{restored:true,continueAction:was?.action},{showCheckpoint:true});
+  return result(target,{restored:true,continueAction:was?.action,...(!was && recentDocuments(target))},{showCheckpoint:true});
 }
 
 function start(t,action,text) {
@@ -157,7 +171,8 @@ function start(t,action,text) {
       const {review}=read(safePath(dirOf(t),t.autoPlan.existing+'.json'));
       const reviewMarkdown=renderReview(review,t.reviews.at(-1),t.verificationItems??[]);
       save(t,'auto-ready',{report:t.autoPlan.existing});
-      return result(t,{reviewMarkdown});
+      const out=result(t,{reviewMarkdown});
+      return {receiptMarkdown:renderFooter(out,{app,review}),...out};
     }
   }else if(action!=='explore')delete t.autoPlan;
   if(action==='auto-code'){
@@ -236,9 +251,11 @@ function reviewReport(t,data,notes){
 function completedResult(t,action,data,{reviewMarkdown,...extra}){
   const out=result(t,{...extra,runtime:data.runtime});
   if(runningCode(t))return out;
+  if(action==='review-plan' && !out.operation)
+    return {receiptMarkdown:renderFooter(out,{app,review:data.review}),...out,reviewMarkdown};
   if(action!=='review-code')return {...out,reviewMarkdown};
   out.decisionSummary=decisionSummary(out);
-  return {reviewMarkdown:renderCodeReceipt(data.review,out),...out};
+  return {reviewMarkdown:renderCodeReceipt(data.review,out,app),...out};
 }
 
 // 无新修法时保留最后已评版本。诊断独立落盘，不能重写原评审或冒充又一次实现。
@@ -353,7 +370,7 @@ function finish(t) {
   }
   save(t,'finish',{action,id:op.id,path:name,runtime:data.runtime});
   return completedResult(t,action,data,{completed:name,reviewMarkdown,coverageMarkdown,
-    explorationLinksMarkdown:action==='explore'?explorationLinks(t,true):undefined});
+    explorationLinksMarkdown:action==='explore'?explorationLinks(t,true,app):undefined});
 }
 
 function stop(t,action,effective) {
@@ -492,7 +509,7 @@ function run() {
   }
   if (cmd === 'status') {
     authorize(t,cmd,input);
-    return result(t,{coverageMarkdown:renderCoverage(t?.exploration?.coverage),explorationLinksMarkdown:explorationLinks(t)},
+    return result(t,{coverageMarkdown:renderCoverage(t?.exploration?.coverage),...recentDocuments(t)},
       {showCheckpoint:true});
   }
   const effective = t && !t.op ? view(t,inspect(t)) : t;

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {documentLink} from './receipt.mjs';
 import {dirOf,read,safePath,write} from './workspace.mjs';
 
 // 领域名称和结论只用于展示，避免原始内容破坏表格。
@@ -41,12 +42,11 @@ export function writeExploreSummary(t,summary){
 }
 
 // 新版本的首个主题可能仍在讨论中。状态查询显示上次成功归档的实际版本。
-export function explorationLinks(t,current=false){
+export function explorationLinks(t,current=false,app=false){
   const last=t?.artifacts.findLast(isTopic);
   if(!last)return;
   const [,version,seq]=last.path.match(topicPath);
-  const link=(title,path)=>available(safePath(dirOf(t),path))?
-    '- ['+title+'](./.kn/tasks/'+t.id+'/'+path+')':'- '+title+'（文档缺失）';
+  const link=(title,path)=>'- '+documentLink(t.id,title,path,app);
   return [
     link(current?'📄 本次探索完整文档':'📄 最近探索主题 e'+version+' · '+seq,last.path),
     link(current?'📚 当前探索版本汇总及目录':'📚 探索 e'+version+' 汇总','explorations/e'+version+'/summary.md')
