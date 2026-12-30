@@ -8,7 +8,7 @@ import './auto-code.mjs';
 import './code-convergence.mjs';
 import './panel.mjs';
 import './review-output.mjs';
-import './code-receipt.mjs';
+import './review-receipt.mjs';
 import './receipt.mjs';
 import './task-status.mjs';
 import './verification.mjs';

@@ -15,7 +15,7 @@ const skills=['explore','plan','auto-plan','review-plan','code','auto-code','rev
 
 // 只收录明确分发的文件，避免把本地任务、开发配置或临时脚本放入离线包。
 const resources={
-  scripts:'advisor auto-code auto-plan code-convergence code-receipt config convergence domains explore explore-output external guidance kn layout naming panel project questions receipt review-output rules runtime store task-status threads verification workspace'.split(' ').map(s=>s+'.mjs'),
+  scripts:'advisor auto-code auto-plan code-convergence config convergence domains explore explore-output external guidance kn layout naming panel project questions receipt review-output review-receipt rules runtime store task-status threads verification workspace'.split(' ').map(s=>s+'.mjs'),
   workflows:'advisor auto-code auto-plan code explore explore-orientation explore-checks explore-domains plan project protocol recovery review'.split(' ').map(s=>s+'.md'),
   reviewers:'browser code convergence independent plan'.split(' ').map(s=>s+'.md'),
   templates:['domain.md','panel.md','result.md'],

@@ -40,7 +40,8 @@ test('规划、评审、修订与实现使用固定状态表，报告第八节�
   const review=s.finish(report([issue('P3')]));
   assert.equal(table(review,'plan-advice').非阻塞建议,'1 项待处理');
   assert.equal(archive(review),review.taskStatusMarkdown);
-  assert.doesNotMatch(review.reviewMarkdown,/## 八、任务状态/);
+  assert.equal(review.reviewMarkdown.match(/## 八、任务状态/g).length,1);
+  assert.doesNotMatch(review.reviewMarkdown,/\| 项目 \| 当前状态 \|/);
   const reuse=s.ok('auto-plan');
   assert.equal(reuse.taskStatusMarkdown,review.taskStatusMarkdown);
   s.ok('plan');

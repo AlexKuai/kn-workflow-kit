@@ -26,4 +26,4 @@ operation.diagnosis 存在时先按[修复策略](code.md#收敛分析后的首�
 
 ## 停止
 
-以 autoCode.reviews 为准，最多三次新完整评审。无阻塞且完整为 ready，有缺口为 incomplete，第三次完整评审仍阻塞为 limit，无新方案为 stalled，规划外改失效为 plan-changed。结束时直接展示返回的十节 reviewMarkdown，含各步链接、推理配置、停止原因与最新菜单。缺少有效评审结果时说明当前依据与恢复办法，不能重放旧结论。
+以 autoCode.reviews 为准，最多三次新完整评审。无阻塞且完整为 ready，有缺口为 incomplete，第三次完整评审仍阻塞为 limit，无新方案为 stalled，规划外改失效为 plan-changed。结束时直接展示返回的十节 reviewMarkdown，只统计末次评审的问题，含各步结果、链接、推理配置、停止原因与最新菜单。单独的停止诊断保留自己的记录，不算新实现或新评审。缺少有效评审结果时说明当前依据与恢复办法，不能重放旧结论。

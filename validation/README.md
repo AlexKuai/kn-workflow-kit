@@ -26,7 +26,7 @@
 | 范围 | 模块 | 通过条件 |
 | --- | --- | --- |
 | P0 核心规则 | rules、auto-plan、auto-code、convergence、code-convergence、panel、verification、explore | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
-| P1 辅助模块 | advisor、config、domains、explore-output、external、project、guidance、questions、naming、review-output、code-receipt、receipt、task-status、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
+| P1 辅助模块 | advisor、config、domains、explore-output、external、project、guidance、questions、naming、review-output、review-receipt、receipt、task-status、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
 
 每项比例用八个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种原有状态、2 种探索状态与十一条命令的权限矩阵，以及领域资料读取、评审结论、自动循环、基线、规划与代码收敛、身份、仲裁、网页、证据、关键行为、回归和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
 
@@ -82,7 +82,7 @@ CI 在 Ubuntu、Node.js 24 上单独执行覆盖率门禁，在 GitHub Actions �
 | `node --test validation/code-convergence.test.mjs` | 无 Git 临时 CLI 样例、相邻修复移交、独立证据和顾问恢复。角色回报为固定输入，五版趋势另用单元测试回放 |
 | `node --test validation/browser.test.mjs` | 双方判断、缺失依据、间接影响、累计改动与撤销、网页旧项、换人及升级恢复 |
 | `node --test validation/panel.test.mjs` | 固定角色、两阶段提交、独立身份、证据、冲突仲裁、失联恢复、旧报告兼容与问答分发 |
-| `node --test validation/review-output.test.mjs` | 首屏摘要与状态查询、首次规划中断、代码评审十节精简回执及完整归档、规划复用、移交和恢复缺口 |
+| `node --test validation/review-output.test.mjs` | 首屏摘要与状态查询、首次规划中断、规划和代码评审的十节精简回执及完整归档、规划复用、移交和恢复缺口 |
 | `node --test validation/task-status.test.mjs` | 十一条命令的任务状态、v1 到 v2 的未决项、评审快照、自动规划、暂停解绑与待答恢复 |
 | `node --test validation/questions.test.mjs` | 模拟宿主工具可用性，核对同步优先、异步和文字提示、待答拦截、原答保存、状态查询及中断恢复 |
 | `node --test validation/npm.test.mjs` | 空缓存、禁用脚本、隔离全局目录，检查 npm 包清单、资源一致性、命令冲突和 README |
@@ -110,7 +110,21 @@ Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.
 
 渲染可使用 `@mermaid-js/mermaid-cli@11.16.0`，也可将它的 `src/cli.js` 绝对路径作为第一个参数传入（推荐 Windows 使用）。需要指定浏览器时设置 `PUPPETEER_EXECUTABLE_PATH`。这些依赖仅用于开发验证。
 
-### 代码评审精简回执对照
+### 规划与代码评审精简回执对照
+
+运行 `node validation/review-samples.mjs` 在临时项目回放 7 组样例。分别记录 App、CLI 的完整 Markdown 行数、首个结论行、菜单次数和正文中的详细评审证据字段数。要复测基准，可将同一脚本放进 2.6.0 源码副本的 `validation/` 目录运行。旧版规划回执按当时协议组合实时摘要、详细正文与公共尾部。结果含空行，不计模型自由补充和客户端自动换行。
+
+| 评审场景 | App 行数（2.6.0 → 2.7.0） | CLI 行数（2.6.0 → 2.7.0） |
+| --- | --- | --- |
+| 规划通过 | 81 → 49 | 75 → 43 |
+| 规划有阻塞和建议 | 100 → 57 | 94 → 47 |
+| 自动修订规划后通过 | 84 → 53 | 78 → 47 |
+| 复用规划结论 | 84 → 53 | 78 → 47 |
+| 自动实现仅有建议 | 74 → 57 | 68 → 49 |
+| 代码有阻塞和建议 | 74 → 59 | 68 → 49 |
+| 代码通过 | 67 → 49 | 61 → 43 |
+
+同一批输入合计从 1,086 行降至 702 行。两版均在第 3 行给出结论，每份只有一套菜单。规划混合样例不再重复两条归档证据，问题位置、影响和未决事项仍在聊天里。该数据衡量排版长度，不能据此推断模型质量、推理开销或实际屏幕高度。
 
 运行 `node validation/unit.mjs` 查看“同一合成输入的前七节”输出。使用相同的实时摘要，比较原详细正文和精简回执的前七节，按换行拆分计算行数，按 Unicode 码点计算字符数。状态、配置和菜单另验。样例含 9 个已解决旧项、5 个 P2、1 个 P3、31 项验证及 35 条实测记录。逐项比对 F 编号和级别，核实没有关联 V 的两个阻塞也保留，完整报告仍可定位证据。另把通过项从 2 个增加到 108 个，检查会话行数不变。
 

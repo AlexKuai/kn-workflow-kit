@@ -80,11 +80,15 @@ function verificationRows(items,plan){
   return lines.join('\n');
 }
 
+export function planningMode(r){
+  const reason=r.planning.reason==='本轮尚无完整评审'?'评审开始前，本轮没有可复用的完整评审记录':r.planning.reason;
+  return r.planning.mode==='full'?'完整评审 · '+text(reason):'聚焦复审 · 基于规划 v'+r.planning.basePlan;
+}
+
 function planning(r,last,done){
   if(!r.planning)return '旧版评审未记录检查方式和收敛统计。';
   const c=last.convergence;
-  const reason=r.planning.reason==='本轮尚无完整评审'?'评审开始前，本轮没有可复用的完整评审记录':r.planning.reason;
-  const lines=[r.planning.mode==='full'?'完整评审 · '+text(reason):'聚焦复审 · 基于规划 v'+r.planning.basePlan];
+  const lines=[planningMode(r)];
   const complete=done===r.roles.length && !last.gaps.length && last.outcome!=='incomplete';
   lines.push((complete?'评审已完成':'评审未完成')+' · 固定评审者 '+done+'/'+r.roles.length+'，评审缺口 '+last.gaps.length+' 项');
   if(c)lines.push(complete && c.ready?'可进入实现':'尚未通过','连续阻塞 '+c.streak+' 版，新增 '+c.added+'，回归 '+c.reopened+'，衍生 '+c.derived+'，重复或已拒绝 '+c.duplicates);

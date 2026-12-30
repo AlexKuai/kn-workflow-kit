@@ -6,22 +6,52 @@ import {sandbox,issue,report} from './fixture.mjs';
 
 const finding=(n,level)=>({...issue(level),title:'输入边界 '+n,description:'未处理第 '+n+' 种输入',trigger:'输入 '+n});
 const archive=(s,name)=>fs.readFileSync(path.join(s.dir(),name),'utf8');
+test('App 规划到代码使用相同问题列，保留全部影响和位置，证据只写完整报告',ctx=>{
+  const s=sandbox(ctx);
+  s.bind({KN_SESSION_ID:'one',KN_VIEW:'app'});
+  s.doPlan();
+  s.ok('review-plan');
+  const sample=[{...finding(1,'P3'),location:'帮助第 3 行',impact:'无法判断负数支持范围'},
+    {...finding(2,'P2'),location:'边界 | 第 8 行',impact:'重复'.repeat(40)+'最终丢失精度'}];
+  const checkTable=(result,ids)=>{
+    const md=result.reviewMarkdown;
+    assert.equal(result.receiptMarkdown,undefined);
+    assert.ok(md.includes(result.decisionSummary.markdown));
+    assert.match(md,/\| 编号 \| 级别 \| 位置 \| 问题与影响 \|/);
+    assert.match(md,/\| 编号 \| 级别 \| 位置 \| 建议与影响 \|/);
+    assert.deepEqual([...md.matchAll(/^\| (F\d+) \| (P\d) \|/gm)].map(m=>m[1]+m[2]),ids);
+    assert.ok(md.includes('边界 \\| 第 8 行') && md.includes('最终丢失精度'));
+    assert.match(md,/帮助第 3 行.*无法判断负数支持范围/);
+    assert.doesNotMatch(md,/未处理第|评审证据|必须在实现前解决的原因/);
+    assert.match(archive(s,result.completed),/未处理第 2 种输入[\s\S]*评审证据/);
+    assert.match(md,/暂无可比较的完整评审/);
+    assert.equal(md.match(/## 十、接下来可以执行/g).length,1);
+  };
+  checkTable(s.finish(report(sample)),['F2P2','F1P3']);
+  s.ok('plan');
+  s.finish(null,{handled:{F1:'补充帮助',F2:'限制输入'}});
+  s.ok('review-plan');
+  s.finish(report([],{resolved:{F1:'已有示例',F2:'使用整数'}}));
+  s.doCode();
+  s.ok('review-code');
+  checkTable(s.finish(report(sample)),['F4P2','F3P3']);
+});
 function check(s,r,expected){
   const content=r.reviewMarkdown;
   assert.equal(typeof content,'string','脚本应返回可直接展示的评审正文');
   const body=archive(s,r.completed);
-  const code=r.lastReview.phase==='code';
-  if(code){
-    assert.deepEqual([...content.matchAll(/^\| (F\d+) \| (P\d) \| /gm)].map(m=>m[1]+m[2]),expected);
-    assert.ok(content.includes(r.decisionSummary.markdown));
-    assert.ok(!content.includes(r.taskStatusMarkdown));
-    assert.ok(body.includes(r.taskStatusMarkdown));
-    assert.ok(content.includes('`.kn/tasks/'+r.task+'/'+r.completed+'`'));
-  }else assert.ok(body.includes(content));
+  assert.equal(r.receiptMarkdown,undefined);
+  assert.equal(content.match(/^## /gm).length,10);
+  assert.equal(content.match(/## 十、接下来可以执行/g).length,1);
+  assert.ok(content.startsWith('## 一、评审结果总览\n\n'+r.decisionSummary.markdown));
+  assert.ok(!content.includes(r.taskStatusMarkdown));
+  assert.ok(body.includes(r.taskStatusMarkdown));
+  assert.deepEqual([...content.matchAll(/^- \*\*(F\d+) · (P\d)\*\*/gm)].map(m=>m[1]+m[2]),expected);
+  assert.ok(content.includes('`.kn/tasks/'+r.task+'/'+r.completed+'`'));
   assert.deepEqual([...body.matchAll(/^### [🔴🔵] (F\d+) · (P\d) · /gmu)].map(m=>m[1]+m[2]),expected);
   assert.equal((body.match(/^### [🔴🔵] F/gmu)??[]).length,expected.length);
   assert.doesNotMatch(body,/接下来可以执行/);
-  return code?body:content;
+  return body;
 }
 
 test('自动规划的移交、两条建议、复用与关闭均按最终评审结论展示',ctx=>{
@@ -42,7 +72,13 @@ test('自动规划的移交、两条建议、复用与关闭均按最终评审�
   assert.match(second.decisionSummary.markdown,/4\/4.*0 项阻塞.*建议先处理 F1「输入边界 1」、F2.*直接实现/);
   assert.doesNotMatch(before,/⭐|\$kn-plan|decisionSummary/);
   const reuse=s.ok('auto-plan');
-  assert.equal(reuse.reviewMarkdown,second.reviewMarkdown);
+  assert.match(reuse.reviewMarkdown,/复用.*本次没有重新评审/);
+  assert.match(reuse.reviewMarkdown,/完整评审 0\/3/);
+  assert.match(reuse.reviewMarkdown,/历史评审 v1/);
+  assert.ok(reuse.reviewMarkdown.includes(reuse.decisionSummary.markdown));
+  assert.match(second.reviewMarkdown,/可以进入实现[\s\S]*推荐执行 .\$kn-plan/);
+  assert.match(first.reviewMarkdown,/V6.*结果 5/);
+  assert.doesNotMatch(second.reviewMarkdown,/### 🔵|评审证据|必须在实现前/);
   assert.equal(reuse.autoPlan.reviews,0);
   assert.equal(reuse.decisionSummary.command,'$kn-code');
   assert.match(reuse.decisionSummary.reason,/复用/);
@@ -78,8 +114,9 @@ test('多次代码评审使用同一固定字段，位置、证据、角色和�
     const r=s.finish(report(findings,{resolved:Object.fromEntries(old.map(id=>[id,'复核通过']))}));
     old=findings.map((_,i)=>'F'+(start+i));
     const text=check(s,r,[...old.slice(advice).map(id=>id+'P2'),...old.slice(0,advice).map(id=>id+'P3')]);
-    assert.match(r.reviewMarkdown,/\| 编号 \| 级别 \| 问题 \|/);
-    assert.match(r.reviewMarkdown,/\| 编号 \| 级别 \| 建议 \|/);
+    assert.doesNotMatch(r.reviewMarkdown,/\| 编号 \|/);
+    for(const id of old)assert.ok(r.reviewMarkdown.split('\n').some(line=>
+      line.startsWith('- **'+id+' · P') && line.includes('a.js:1') && line.includes('effect')),id);
     assert.doesNotMatch(r.reviewMarkdown,/未处理第|评审证据|复核通过|fixture/);
     assert.ok(text.includes('阻塞问题（'+count+'）'));
     assert.ok(text.includes('非阻塞建议（'+advice+'）'));
@@ -119,6 +156,9 @@ test('首屏区分本轮新增、历史未决和验证缺口，状态查询不�
   const b=s.finish(report([{...issue('P2'),key:'new',title:'缺少边界检查'}]));
   assert.equal(b.state,'code-blocked');
   assert.match(b.decisionSummary.reason,/新增.*F2.*历史.*F1.*缺口/);
+  assert.match(b.reviewMarkdown,/未核实.*F1.*P2.*输入越界.*a.js:1.*effect/);
+  assert.equal(b.reviewMarkdown.match(/^- \*\*F\d+ · P/gm).length,1);
+  assert.match(b.reviewMarkdown,/缺少历史问题复核 F1/);
   const task=archive(s,'task.json');
   assert.deepEqual(s.ok('status').decisionSummary,b.decisionSummary);
   assert.equal(archive(s,'task.json'),task);

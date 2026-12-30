@@ -289,7 +289,8 @@ test('旧版进行中的四人评审可以接续，新评审必须按新协议�
   const result=r.finish({PR1:{findings:[legacy]}});
   assert.equal(result.state,'plan-blocked');
   assert.match(result.reviewMarkdown,/旧版评审未记录/);
-  assert.match(result.reviewMarkdown,/必须在实现前解决的原因.*未记录/);
+  assert.match(result.reviewMarkdown,/F1.*P[012]/);
+  assert.match(fs.readFileSync(path.join(s.dir(),result.completed),'utf8'),/必须在实现前解决的原因.*未记录/);
   const next=s.start();
   assert.equal(next.initial.planning.mode,'full');
   next.final({PR1:{findings:[{...legacy,id:'F1'}]}},true);

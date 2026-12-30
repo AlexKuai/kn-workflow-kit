@@ -82,6 +82,8 @@ test('手册目录、章节、相对链接和场景标记可用',()=>{
 
 test('手册列明两类评审的独立问题模板与移交、复用和不完整评审',()=>{
   const section=manual.split('### 评审结束后怎样定位问题\n')[1].split('### 独立规划顾问')[0];
+  assert.match(section,/\$kn-auto-code[\s\S]*完整评审 2\/3[\s\S]*停止诊断/);
+  assert.match(section,/\| F2 \| P1 \| src\/double.js 第 8 行 \|[\s\S]*\*\*F2 · P1\*\*.*src\/double.js 第 8 行/);
   assert.match(section,/复用可靠结论.*不新增评审次数/);
   assert.match(section,/阻塞问题（1）[\s\S]*🔴 F2 · P1[\s\S]*修复建议[\s\S]*非阻塞建议（1）[\s\S]*🔵 F1 · P3[\s\S]*改进建议/);
   assert.match(section,/必须在实现前解决的原因.*修订必须满足的条件/);
@@ -137,7 +139,7 @@ test('逐项核对手册 16 种情形下的白名单、推荐项及参数规则'
 test('手册的首次规划、同轮 v13 和实现后换轮菜单与真实脚本回执逐行一致',ctx=>{
   const s=sandbox(ctx);
   function compare(result,commands){
-    const menu=result.receiptMarkdown.split('接下来可以执行\n\n')[1];
+    const menu=(result.reviewMarkdown??result.receiptMarkdown).split('接下来可以执行\n\n')[1];
     const lines=menu.split('\n').filter(line=>!commands || commands.some(cmd=>line.includes('`'+cmd+'`')));
     if(!commands)assert.deepEqual(lines.slice(0,2),['| 命令 | 参数 | 执行效果 |','| --- | --- | --- |']);
     assert.equal(commands?lines.length:lines.length-2,commands?.length??8);
