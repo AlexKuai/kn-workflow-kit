@@ -11,6 +11,24 @@ export function requireAnswered(op) {
   check(!pendingQuestion(op),'仍有待答问题，请先取得用户实际回答');
 }
 
+const direct='可直接回复编号或文字。';
+
+// 只在发卡时给出客户端提示。恢复、卡片失效或未答时沿用原题，不发新卡。
+export function textDelivery(text) {
+  return {tool:null,notice:text+'\n'+direct};
+}
+
+function delivery(text,capabilities) {
+  const primary={tool:'request_user_input',notice:''};
+  const sync=capabilities.has('sync');
+  if(!capabilities.has('async'))return sync?primary:textDelivery(text);
+  const hint=capabilities.has('cli')
+    ? '若终端显示 shift+left to answer，可按 Shift + ← 展开。'
+    : '可打开待答卡片。';
+  const alternate={tool:'request_user_input_async',notice:text+'\n'+direct+hint};
+  return sync?{...primary,alternate}:alternate;
+}
+
 export function ask(op, args, at, issues) {
   requireAnswered(op);
   let roles;
@@ -33,14 +51,15 @@ export function ask(op, args, at, issues) {
   const note = [title,...lines].join('\n');
   op.notes.push({at,note,question});
 
-  // 卡片由主会话发出，脚本不探测终端或修改宿主设置。
-  const tool = capabilities.has('sync') ? 'request_user_input' :
-    capabilities.has('async') ? 'request_user_input_async' : null;
-  const hint = !tool ? '' : capabilities.has('cli')
-    ? '可按 Shift + ← 展开卡片，也可以' : '可打开待答卡片，也可以';
-  const notice = tool==='request_user_input' ? '' :
-    note+'\n'+hint+'直接回复编号或补充自己的想法。';
-  return {tool,notice};
+  return delivery(note,capabilities);
+}
+
+// 工具回执可能还有请求编号等元数据。只检查顶层标记，普通自由答复仍按原文保留。
+function acknowledgement(raw) {
+  if(/^\{?\s*"?accepted"?\s*:\s*(true|false)\s*\}?$/i.test(raw))return true;
+  if(!raw.startsWith('{'))return false;
+  try {return typeof JSON.parse(raw).accepted==='boolean';}
+  catch {return false;}
 }
 
 export function answer(t, args, at) {
@@ -49,8 +68,7 @@ export function answer(t, args, at) {
   check(q && q.id===id,'问题已回答、已失效或编号不匹配');
   check(args.length===2 && hasText(raw),'请提供用户对当前问题的完整答复');
   const trimmed = raw.trim();
-  check(!/^\{?\s*"?accepted"?\s*:\s*(true|false)\s*\}?$/i.test(trimmed),
-    '工具受理回执不能作为用户回答');
+  check(!acknowledgement(trimmed),'工具受理回执不能作为用户回答');
   let value = raw;
   if (/^\d+$/.test(trimmed)) {
     const selected = q.options[Number(trimmed)-1];

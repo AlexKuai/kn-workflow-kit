@@ -128,7 +128,7 @@ Codex App 用表格展示状态摘要、推理配置和操作菜单，点击链�
 
 探索回执会区分「已深入分析」「部分涉及」和「已识别」。发送 `$kn:status` 查看本版累计记录，发送 `$kn:explore` 继续讨论最值得补充的问题，或附上自己的新主题。只要已确认的需求具备规划条件，就会推荐 `$kn:plan`，无须讨论完所有可选事项。
 
-**回看探索图文**　每次探索结束，点击「本次探索完整文档」查看讲解、示例与方案取舍，点击「当前探索版本汇总及目录」按主题查找。终端默认用字符图解释流程。复杂图另存为 Mermaid，使用支持 Mermaid 的 Markdown 预览即可查看。找不到上一次的链接时，发送 `$kn:status`。
+**回看探索图文**　每次探索结束，点击「本次探索完整文档」查看讲解、示例与方案取舍，点击「当前探索版本汇总及目录」按主题查找。探索和规划在 Codex App 优先显示 Mermaid，在终端或界面不明时用字符图。可直接指定“用 ASCII 连接符画图”。文档保留完整 Mermaid 图。找不到上一次的链接时，发送 `$kn:status`。
 
 **可以给项目补充领域问题。** 例如楼层浏览器可在项目根目录添加 `.kn/domains/3d-graphics.md`，补充本项目切层时的选中和告警规则。也可以按[模板](.agents/kn/templates/domain.md)新增 `.kn/domains/inspection.md`。下次探索会自动发现，同名资料与内置内容一起使用，升级无需重做。也可以先发 `$kn:explore 请把离线巡检的讨论整理成领域问题库 Markdown 草稿`，核对后自行保存。详见[编写说明](.agents/kn/workflows/explore-domains.md#编写与扩展)。
 
@@ -190,7 +190,7 @@ npm uninstall -g --offline kn-workflow-kit
 
 **继续上次工作**　正常退出无需暂停。在原目录运行 `codex resume --last --approve-for-me --enable default_mode_request_user_input`，或在 Codex 中用 `/resume` 选回原对话。先发 `$kn:status`，若原任务仍绑定且没有中断，直接按回执继续。详见[任务管理](.agents/kn/用户手册.md#14-任务管理)。
 
-**回答问题**　KN 优先使用同步卡片。异步卡片可能折叠在终端的 `Queued follow-up inputs` 区域，按界面提示用 `Shift + ←` 展开。也可以直接在原对话中回复编号或文字。已登记的问题未答时，相关操作不会完成。用 `$kn:status` 查看待答问题，中断后用 `$kn:resume` 继续。详见[交互式问答](.agents/kn/用户手册.md#11-交互式问答)。
+**回答问题**　KN 优先使用同步卡片。只有异步卡片时，对话里也会显示编号选项和推荐项。卡片折叠或失效时直接回复编号或文字。终端显示 `shift+left to answer` 时可按 `Shift + ←` 展开。已登记的问题未答时，相关操作不会完成。用 `$kn:status` 查看待答问题，中断后用 `$kn:resume` 继续。切换 App 和 CLI 后仍可回答原题，无需重复选择。详见[交互式问答](.agents/kn/用户手册.md#11-交互式问答)。
 
 ## 备选安装方式
 
