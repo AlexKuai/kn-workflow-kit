@@ -42,6 +42,13 @@ function group(phase='plan',setup=()=>{}){
   return {t,p,register,send,submit,review,result,arbitrate};
 }
 
+test('自动实现的必测范围与本版实际入口取并集，不允许主会话省略必测项',()=>{
+  const {register,p}=group('code',t=>t.autoCode={targets:['api','playwright','cli']});
+  register();
+  assert.deepEqual(p.targets,['cli','api','playwright']);
+  assert.equal(p.browserImpact.required,true);
+});
+
 test('[身份] 四人规划与五人代码固定分工，不得复用主会话或历史评审，禁止配置漂移',()=>{
   const {t,p,send,register,submit}=group();
   assert.deepEqual(p.roles,['PR1','PR2','PR3','PR4']);

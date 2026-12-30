@@ -214,6 +214,7 @@ function verify(cli,root,info,requireEnabled=false){
   // 升级前校验旧安装时，1.1.x 及更早的分发包尚无 explore。
   const skills=['plan','auto-plan','code','review-plan','review-code','status','pause','resume','done'];
   if(compare(info.version,'1.2.0')>=0 || source['skills/explore/SKILL.md'])skills.push('explore');
+  if(compare(info.version,'2.5.0')>=0 || source['skills/auto-code/SKILL.md'])skills.push('auto-code');
   const count=Object.keys(source).filter(key=>/^skills\/[^/]+\/SKILL\.md$/.test(key)).length;
   ensure(count===skills.length && skills.every(s=>source['skills/'+s+'/SKILL.md']),'插件技能不完整');
   const status='KN Workflow Kit '+info.version+' · 当前用户 · '+(item.enabled?'已启用':'已停用')+

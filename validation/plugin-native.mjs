@@ -33,7 +33,7 @@ try{
   fs.copyFileSync(file,renamed);
   assert.match(run([renamed,'upgrade'],false),/尚未安装，请执行 node "KN 本地\.mjs" setup\s*$/);
   const first=run([file,'setup']);
-  assert.match(first,/KN 单文件安装器[\s\S]*Codex 技能发现 10\/10[\s\S]*安装成功/);
+  assert.match(first,/KN 单文件安装器[\s\S]*Codex 技能发现 11\/11[\s\S]*安装成功/);
   assert.match(run([file,'setup']),/无需更新[\s\S]*验证通过/);
   assert.match(run([file,'install']),/已启用/);
   assert.match(run([renamed,'status']),/版本一致，可执行 node "KN 本地\.mjs" setup 完整验证/);
@@ -44,7 +44,7 @@ try{
   const example=fs.readFileSync(path.join(old.installedPath,'kn/templates/domain.md'));
   fs.mkdirSync(path.dirname(custom),{recursive:true});
   fs.writeFileSync(custom,example);
-  assert.match(run([upgrade,'setup']),/Codex 技能发现 10\/10[\s\S]*升级成功/);
+  assert.match(run([upgrade,'setup']),/Codex 技能发现 11\/11[\s\S]*升级成功/);
   assert.match(run([file,'setup'],false),/拒绝降级/);
   assert.match(run([file,'upgrade'],false),/拒绝降级/);
   const current=installed();
@@ -92,7 +92,7 @@ try{
   assert.match(kn('install',false),/已经安装，请执行 kn setup\s*$/);
   const summary=kn('setup');
   assert.ok(summary.includes(version+' → '+nextVersion));
-  assert.match(summary,/技能文件 10\/10[\s\S]*Codex 技能发现 10\/10[\s\S]*升级成功/);
+  assert.match(summary,/技能文件 11\/11[\s\S]*Codex 技能发现 11\/11[\s\S]*升级成功/);
   const upgraded=installed();
   assert.equal(upgraded.version,nextVersion);
   assert.deepEqual(fs.readFileSync(taskFile),checkpoint);
@@ -113,24 +113,41 @@ try{
 
   // 验证纯 npm 路径的首次安装、命令重装和同路径换包升级。
   install(tarball);
-  assert.match(kn('setup'),/Codex 技能发现 10\/10[\s\S]*安装成功/);
+  assert.match(kn('setup'),/Codex 技能发现 11\/11[\s\S]*安装成功/);
   assert.match(kn('setup'),/无需更新[\s\S]*验证通过/);
   uninstall();
   assert.ok(!fs.existsSync(bin));
   assert.equal(installed().version,version);
   install(tarball);
   assert.match(kn('status'),/版本一致，可执行 kn setup 完整验证/);
-  assert.match(kn('install'),/已启用.*10\/10/);
+  assert.match(kn('install'),/已启用.*11\/11/);
+  // 在升级前的 npm 插件中启动自动实现，升级后只接续检查点。
+  env.KN_SESSION_ID='auto-code-upgrade';
+  const oldCli=path.join(installed().installedPath,'kn/scripts/kn.mjs');
+  const prepared=JSON.parse(run([oldCli,'plan','保持原有命令行输出']));
+  const dir=path.join(cwd,'.kn/tasks',prepared.task);
+  fs.writeFileSync(path.join(dir,prepared.operation.draft),'保持输出');
+  fs.writeFileSync(path.join(dir,prepared.operation.payload),JSON.stringify({
+    runtime:{main:{model:null,effort:null,source:'测试'}},critical:[]
+  }));
+  run([oldCli,'finish',prepared.operation.id]);
+  const auto=JSON.parse(run([oldCli,'auto-code','不增加依赖']));
+  assert.equal(auto.operation.action,'code');
+  run([oldCli,'pause']);
   fs.copyFileSync(nextTarball,tarball);
   install(tarball);
   assert.equal(kn('--version').trim(),nextVersion);
   assert.match(kn('status'),/插件版本较旧，请执行 kn setup/);
-  assert.match(kn('upgrade'),/已启用.*10\/10/);
+  assert.match(kn('upgrade'),/已启用.*11\/11/);
   assert.equal(installed().version,nextVersion);
+  const restored=JSON.parse(run([path.join(installed().installedPath,'kn/scripts/kn.mjs'),'resume',auto.task]));
+  assert.deepEqual(restored.autoCode,auto.autoCode);
+  assert.equal(restored.operation.action,'code');
+  assert.notEqual(restored.operation.id,auto.operation.id);
   assert.match(kn('uninstall'),/已卸载/);
   assert.match(kn('status'),/未安装，请执行 kn setup\s*$/);
   assert.match(kn('upgrade',false),/尚未安装，请执行 kn setup\s*$/);
-  assert.match(kn('install'),/已启用.*10\/10/);
+  assert.match(kn('install'),/已启用.*11\/11/);
   assert.equal(installed().version,nextVersion);
   assert.match(kn('install'),/已启用/);
   run([path.resolve('validation/discovery.mjs'),'--plugin',installed().installedPath]);

@@ -139,7 +139,7 @@ test('手册的首次规划、同轮 v13 和实现后换轮菜单与真实脚本
       const title=[x.recommended?'⭐':'•',x.command,x.argument].filter(Boolean).join(' ');
       return title+'\n   '+x.description.replaceAll('\n','\n   ');
     });
-    assert.equal(lines.length,commands?.length??7);
+    assert.equal(lines.length,commands?.length??8);
     assert.ok(manual.includes(lines.join('\n')),lines.join('\n'));
   }
   compare(s.doPlan());
@@ -164,6 +164,7 @@ const cases={
   orientation:['exploring','explore-ready','planned'],
   adaptive:['exploring','explore-ready','explore-ready','explore-ready','planned'],
   explore:['exploring','explore-ready','planned','plan-pass','explore-ready','planned','coded','explore-ready','planned'],
+  autoCode:['planned','plan-pass','code-pass','done'],
   automatic:['planned','plan-pass','coded'],
   stall:['planned','plan-pass','coded'],
   quick:['planned','plan-pass','coded','code-pass','done'],
@@ -266,6 +267,16 @@ for(const [name,steps] of Object.entries(cases))test('回放手册示例 '+name,
       } else if(!round || state.startsWith('code') || (name==='explore' && i===8))round++;
       plan++;
       result=finish(undefined,{handled:{F1:'已按案例修订'}});
+    } else if(command==='auto-code'){
+      assert.equal(result.operation.action,'code');
+      write('example.js','// 初次实现 '+(++code));
+      assert.equal(finish().operation.action,'review-code');
+      assert.equal(finish(report([issue('P2')])).operation.action,'code');
+      write('example.js','// 修复 '+(++code));
+      assert.equal(finish(undefined,{handled:{F1:'已修正精度'}}).operation.action,'review-code');
+      result=finish(report([],{resolved:{F1:'金额读回通过'}}));
+      assert.equal(result.autoCode.reviews,2);
+      assert.equal(result.autoCode.reason,'ready');
     } else if(command==='auto-plan'){
       assert.equal(result.operation.action,'review-plan');
       result=finish(report([issue('P1')]));

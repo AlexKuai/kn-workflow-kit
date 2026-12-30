@@ -3,6 +3,7 @@ import {requireNode} from './config.mjs';
 import {advisorStep,invalidateAdvisor,revisionQuestion,validateRevision,archiveRepair} from './advisor.mjs';
 import {prepareRepair,refreshRepair,recordRepair,requireRepair,recordCodeReview} from './code-convergence.mjs';
 import {beginAuto,advanceAuto} from './auto-plan.mjs';
+import {advanceCode,beginCode,bindReview,checkHandled,runningCode,autoCodeEntry} from './auto-code.mjs';
 import {prepareExplore,archiveTopic,planningInput,leaveExplore,consult} from './explore.mjs';
 import {recordConvergence} from './convergence.mjs';
 import {decisionSummary} from './guidance.mjs';
@@ -18,7 +19,7 @@ import {receipt} from './runtime.mjs';
 import { randomUUID } from 'node:crypto';
 import { authorize, check, hasText, planTarget, review, revise } from './rules.mjs';
 import { hash, safePath, dirOf, read, snapshot, write } from './workspace.mjs';
-import { ask, answer, requireAnswered } from './questions.mjs';
+import { ask, answer, requireAnswered, pendingQuestion } from './questions.mjs';
 import { session, hasSession, now, all, create, initBaseline, save, inspect, locked, result, view, setHead } from './store.mjs';
 
 const [cmd = 'status', ...args] = process.argv.slice(2);
@@ -44,6 +45,7 @@ function openOperation(t, action, text, snap, previous) {
     t.op.projectHints=snap.files?projectHints(snap.files):previous?.projectHints;
   if(action==='code'){
     t.op.testStart=previous?previous.testStart:snap.digest;
+    if(previous?.recheckAfterAnswer)t.op.recheckAfterAnswer=true;
     if(previous?.baseline)t.op.baseline=previous.baseline;
     if(previous?.diagnosis){
       const {diagnosis,repair,consultant}=previous;
@@ -62,6 +64,22 @@ function openOperation(t, action, text, snap, previous) {
 function invalidPlan(t,env){
   if(t.op.action!=='plan')return env.planChanged;
   return !!t.autoPlan && t.autoPlan.rebuildFrom!==env.changedPlanHash;
+}
+
+// 自动修复尚未写入时，原结论失效必须先重新评审。不消耗次数，不把旧草稿复制给评审者。
+function recheckBeforeRepair(t,env){
+  const op=t.op;
+  if(!runningCode(t) || t.state!=='code-blocked' || op.action!=='code')return false;
+  if(!op.recheckAfterAnswer && (op.testStart!==op.base || autoCodeEntry(t,env,t.autoCode.targets)==='code'))return false;
+  if(pendingQuestion(op)){
+    op.recheckAfterAnswer=true;
+    return false;
+  }
+  openOperation(t,'review-code','',env.current);
+  startPanel(t,env.changes,false,env.current.files);
+  t.op.previous=op.id;
+  t.op.notes=op.notes;
+  return true;
 }
 
 function resume(t) {
@@ -84,8 +102,16 @@ function resume(t) {
   if (was && invalidPlan(target,inspect(target))) {
     delete target.op;
     if(target.autoPlan)target.autoPlan.reason='plan-changed';
+    if(runningCode(target))target.autoCode.reason='plan-changed';
     save(target,'invalidated',{old:was,reason:'plan-changed'});
     return result(target,{restored:true,invalidated:was.action});
+  }
+  if(was && runningCode(target)){
+    const env=inspect(target);
+    if(!env.drift && recheckBeforeRepair(target,env)){
+      save(target,'resume',{interrupted:was.action,recheck:true});
+      return result(target,{restored:true,continueAction:target.op.action},{showCheckpoint:true});
+    }
   }
   if (was) {
     // Rotate both the operation ID and writable paths on takeover.
@@ -124,6 +150,7 @@ function start(t,action,text) {
     setHead(t,snap);
   }
   if(planning)text=planningInput(t,text);
+  if(action!=='explore')delete t.autoCode;
   if(action==='auto-plan'){
     action=beginAuto(t,text,env);
     if(!action){
@@ -133,6 +160,11 @@ function start(t,action,text) {
       return result(t,{reviewMarkdown});
     }
   }else if(action!=='explore')delete t.autoPlan;
+  if(action==='auto-code'){
+    const targets=process.env.KN_AUTO_CODE_TARGETS?.split(',')??[];
+    action=beginCode(t,text,{...env,forceReview:process.env.KN_AUTO_CODE_REVIEW==='1'},targets);
+    text='';
+  }
   openOperation(t,action,text,snap);
   if(action.startsWith('review-'))startPanel(t,env.changes,false,snap.files);
   save(t,'begin',{action,input:text,id:t.op.id});
@@ -181,6 +213,7 @@ function unavailable(t) {
   t.artifacts.push({action:op.action,path:file,hash:hash(body),round:t.round,plan:t.plan,code:t.code});
   delete t.op;
   advanceAuto(t,op.action,file);
+  advanceCode(t,op.action,file,data.runtime,data.review);
   save(t,'review-unavailable',{reason,old:op});
   return completedResult(t,op.action,data,{incomplete:reason,completed:file,reviewMarkdown});
 }
@@ -202,9 +235,29 @@ function reviewReport(t,data,notes){
 // 先保存完整报告，再用本次响应生成会话正文。将正文前置，避免证据数组较长时遮住回执。
 function completedResult(t,action,data,{reviewMarkdown,...extra}){
   const out=result(t,{...extra,runtime:data.runtime});
+  if(runningCode(t))return out;
   if(action!=='review-code')return {...out,reviewMarkdown};
   out.decisionSummary=decisionSummary(out);
   return {reviewMarkdown:renderCodeReceipt(data.review,out),...out};
+}
+
+// 无新修法时保留最后已评版本。诊断独立落盘，不能重写原评审或冒充又一次实现。
+function stopRepair(t,main){
+  const {op,autoCode:run}=t;
+  check(op.testStart===op.base && autoCodeEntry(t,{},run.targets)==='code','评审依据已变化，先核实后重新评审');
+  const path='checkpoints/'+op.id+'/diagnosis.json';
+  const data={runtime:{main}};
+  archiveRepair(t,data);
+  data.runtime=receipt(data.runtime);
+  const last=t.reviews.at(-1);
+  const completed=last.proofs[0].path;
+  const review=read(safePath(dirOf(t),completed+'.json'));
+  write(safePath(dirOf(t),path),data);
+  run.reason='stalled';
+  run.stopped={path,...data};
+  delete t.op;
+  save(t,'stop-repair',{id:op.id,path,runtime:data.runtime});
+  return completedResult(t,'review-code',review,{completed});
 }
 
 function finish(t) {
@@ -246,13 +299,14 @@ function finish(t) {
     name = 'plans/v'+t.plan+'.md';
     // A new plan may legitimately supersede an earlier one. Code issues remain open.
   } else if (action === 'code') {
+    if(runningCode(t))checkHandled(t,data);
     requireRepair(t);
     archiveRepair(t,data);
     check(hasText(data.tests),'缺少测试结果或未能运行的具体原因');
     finishTests(t,data,env.current);
     if (t.state === 'planned') t.history.push({at:now(),event:'skip-plan-review',plan:t.plan});
     implementation(t,data);
-    revise(t,'code',data);
+    revise(t,'code',data,op.testStart!==env.current.digest);
     name = 'implementations/v'+ (++t.code) + '.md';
   } else {
     const phase = action.slice('review-'.length);
@@ -268,18 +322,20 @@ function finish(t) {
   if(matrix)write(file(matrix.path),data.testMatrix);
   write(file(name),body);
   write(file(name+'.json'),data);
-  if(action==='review-code' && op.quality && ['code-pass','code-advice'].includes(t.state)){
+  if(action==='review-code' && op.quality && ['code-pass','code-advice','code-blocked'].includes(t.state)){
     const {members}=data.review;
     t.reviews.at(-1).proofs=[
       {path:name,hash:hash(body)},{path:name+'.json',hash:hash(fs.readFileSync(file(name+'.json')))},
       ...Object.values(members).flatMap(m=>[m.first,m.final,...(m.proofs??[])]),
-      ...(t.verificationItems??[]).filter(v=>v.regression && v.status==='verified').map(v=>v.before.file)
+      ...(t.verificationItems??[]).filter(v=>v.regression && v.status!=='retired' && v.before).map(v=>v.before.file)
     ];
+    if(t.state==='code-blocked' && !t.reviews.at(-1).gaps.length)bindReview(t);
   }
   if(data.review?.planning && action==='review-plan'){
     Object.assign(t.reviews.at(-1),{report:name,coverageHash:hash(fs.readFileSync(file(name+'.json')))});
   }
   t.artifacts.push({action,path:name,hash:hash(body),round:t.round,plan:t.plan,code:t.code,matrix,
+    ...(['plan','code'].includes(action)?{payload:{path:name+'.json',hash:hash(fs.readFileSync(file(name+'.json')))}}:{}),
     ...(action==='explore'?{topic:t.exploration.topic}:{}),
     ...(action==='plan' && data.scopeChanged===true?{scopeChanged:true}:{})});
   if(action==='explore'){
@@ -290,10 +346,10 @@ function finish(t) {
   }
   delete t.op;
   // 同一事务同时提交本步和下一步检查点，恢复时无需猜测是否要重跑。
-  const next=action!=='explore' && advanceAuto(t,action,name);
+  const next=runningCode(t)?advanceCode(t,action,name,data.runtime,data.review):action!=='explore' && advanceAuto(t,action,name);
   if(next){
     openOperation(t,next,'',env.current);
-    if(next==='review-plan')startPanel(t,env.changes);
+    if(next.startsWith('review-'))startPanel(t,env.changes,false,env.current.files);
   }
   save(t,'finish',{action,id:op.id,path:name,runtime:data.runtime});
   return completedResult(t,action,data,{completed:name,reviewMarkdown,coverageMarkdown,
@@ -352,8 +408,10 @@ function run() {
     if(env.drift){
       confirmChanges(t,env,'resume');
       setHead(t,env.current);
-      op.base=env.current.digest;
-      refreshRepair(t,true);
+      if(!recheckBeforeRepair(t,env)){
+        op.base=env.current.digest;
+        refreshRepair(t,true);
+      }
     }
     delete op.needsConfirmation;
     save(t,'confirm',{id:op.id});
@@ -365,7 +423,9 @@ function run() {
     const op=currentOp(t),env=inspect(t);
     requireAnswered(op);
     check(op.action==='code' && !env.planChanged && env.current.digest===op.base,'修复依据发生变化，先恢复并核实');
-    recordRepair(t,read(safePath(dirOf(t),op.payload)));
+    const data=read(safePath(dirOf(t),op.payload));
+    recordRepair(t,data);
+    if(op.repair.stop)return stopRepair(t,data.runtime.main);
     save(t,'repair',{id:op.id,repair:op.repair});
     return result(t);
   }
@@ -396,6 +456,11 @@ function run() {
       op.panel.scope['D'+t.decisions.length]=t.decisions.at(-1);
     }
     if(cmd==='answer')refreshRepair(t);
+    if(cmd==='answer' && op.recheckAfterAnswer){
+      const env=inspect(t);
+      check(!env.planChanged && !env.drift,'工作区再次变化，请先恢复并核实');
+      recheckBeforeRepair(t,env);
+    }
     save(t,'checkpoint',{id:op.id,...op.notes.at(-1)});
     return result(t,extra);
   }
@@ -413,6 +478,10 @@ function run() {
     if(snap.digest!==old.base)invalidateAdvisor(t);
     if(old.action==='explore' && env.drift)t.state=view({...t,op:null},env).state;
     setHead(t,snap);
+    if(recheckBeforeRepair(t,env)){
+      save(t,'restart',{old,reason,recheck:true});
+      return result(t,{started:true});
+    }
     openOperation(t,old.action,old.input,snap,old);
     if(old.action==='explore' && old.consultant)t.op.consultant=snap.digest===old.base?old.consultant:
       {...old.consultant,status:'unavailable',gap:'工作区已变化，原 EA 依据失效'};
@@ -430,7 +499,7 @@ function run() {
   authorize(effective,cmd,input);
   if (cmd === 'resume') return resume(t);
   if (cmd === 'pause' || cmd === 'done') return stop(t,cmd,effective);
-  check(cmd==='auto-plan' || phases.includes(cmd),'未知命令');
+  check(cmd==='auto-plan' || cmd==='auto-code' || phases.includes(cmd),'未知命令');
   return start(t,cmd,input);
 }
 

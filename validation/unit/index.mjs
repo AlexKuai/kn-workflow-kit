@@ -4,6 +4,7 @@ import './explore.mjs';
 import './domains.mjs';
 import './guidance.mjs';
 import './planning.mjs';
+import './auto-code.mjs';
 import './code-convergence.mjs';
 import './panel.mjs';
 import './review-output.mjs';

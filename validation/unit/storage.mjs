@@ -33,6 +33,22 @@ test('任务落盘、索引、解绑与损坏保护，任务文件不被读取�
   }
 });
 
+test('自动实现的运行编号、停止原因和已用次数持久化，状态查询不重复计数',()=>{
+  const t=create('精确保存金额');
+  Object.assign(t,{state:'coded',plan:1,round:1,code:2,
+    autoCode:{id:'run1',reviews:2,limit:3,steps:[]},op:{action:'review-code',notes:[]}});
+  save(t,'finish');
+  const [current]=all();
+  assert.equal(current.history.at(-1).autoCodeId,'run1');
+  assert.equal(result(current).autoCode.reviews,2);
+  assert.equal(result(current).next[0].command,'$kn-resume');
+  assert.equal(all()[0].revision,1);
+  delete current.op;
+  current.autoCode.reason='incomplete';
+  save(current,'review-unavailable');
+  assert.equal(all()[0].history.at(-1).autoCodeReason,'incomplete');
+});
+
 test('并发占锁被拒、异常后主动释放，外部锁不被抢占',()=>{
   assert.throws(()=>locked(()=>{
     assert.throws(()=>locked(()=>assert.fail('不能进入内层事务')),/状态事务/);
