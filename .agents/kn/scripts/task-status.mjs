@@ -44,7 +44,7 @@ function exploration(e){
   return 'e'+e.version+(typeof e.active==='boolean'?(e.active?'（探索中）':'（已结束）'):'');
 }
 
-export function renderTaskStatus(t,state){
+export function renderTaskStatus(t,state,{compact=false,app=false}={}){
   let label=Object.hasOwn(labels,state)?labels[state]+'（`'+state+'`）':unknown;
   if(!t)return label;
   if(state==='interrupted' && t.op){
@@ -69,5 +69,15 @@ export function renderTaskStatus(t,state){
     ['回归验证',counts?progress(counts.regression):unknown],
     ['移交验证',items?progress(items.filter(v=>v.status==='verified').length+'/'+items.length):unknown]
   ];
+  if(compact){
+    const versions=rows.slice(2,6);
+    const details=rows.slice(6).filter(([,value])=>value!=='0 项' && value!=='0/0（无适用项）');
+    const lines=[rows[0][1]+' · '+label];
+    if(app)lines.push('','| 需求轮次 | 探索 | 规划 | 实现 |','| --- | --- | --- | --- |',
+      '| '+versions.map(([,value])=>value).join(' | ')+' |');
+    else lines.push('',versions.map(([key,value],i)=>i?key.slice(0,2)+' '+value:value).join(' · '));
+    if(details.length)lines.push('',details.map(([k,v])=>k+' '+v).join(' · '));
+    return lines.join('\n');
+  }
   return ['| 项目 | 当前状态 |','| --- | --- |',...rows.map(([field,value])=>'| '+field+' | '+value+' |')].join('\n');
 }

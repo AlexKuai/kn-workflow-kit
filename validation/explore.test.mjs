@@ -30,8 +30,8 @@ test('四次探索保留图文和主题入口，目录只列已提交的本版�
     assert.equal(read('explorations/e1/topics/001.md'),doc);
     for(const response of [out,s.ok('status')]){
       const links=response.explorationLinksMarkdown;
-      assert.ok(links.includes('](./.kn/tasks/'+task+'/'+file+')'));
-      assert.ok(links.includes('](./.kn/tasks/'+task+'/'+summary+')'));
+      assert.ok(links.includes('`.kn/tasks/'+task+'/'+file+'`'));
+      assert.ok(links.includes('`.kn/tasks/'+task+'/'+summary+'`'));
     }
     const index=read(summary);
     assert.deepEqual([...index.matchAll(/\]\(topics\/(\d+)\.md\)/g)].map(m=>m[1]),['001','002','003','004'].slice(0,i+1));

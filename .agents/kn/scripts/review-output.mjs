@@ -200,20 +200,29 @@ export function renderReview(r,last,items){
   ].join('\n\n');
 }
 
+export function runtimeRows(r={},runtime,mainStatus){
+  const rows=[{role:'主会话',agent:runtime.main,state:mainStatus}];
+  const advisor=runtime.advisor;
+  if(advisor)rows.push({role:advisor.role,agent:advisor,state:advisor.status==='complete'?'已完成':'有缺口'});
+  const members=runtime.reviewers??[];
+  for(const a of members){
+    const done=a.role==='AR' && r.verdicts?Object.keys(r.verdicts).length>0:r.completedRoles?.includes(a.role);
+    rows.push({role:a.role,agent:a,state:a.replaced?'已替换':done?'已完成':'有缺口'});
+  }
+  for(const role of r.roles??[])if(!members.some(m=>m.role===role && !m.replaced))rows.push({role,state:'未启动'});
+  return rows;
+}
+
+export function runtimeCells(d){
+  const source=d?.modelSource===d?.effortSource?d?.modelSource:'模型 '+d.modelSource+'、强度 '+d.effortSource;
+  return [d?.model??'未知',d?.effort??'未知',source??'未知'].map(text);
+}
+
 export function runtimeTable(r,runtime,mainStatus,prefix=''){
   const lines=prefix?[]:['| 执行者 | 模型 | 思考强度 | 配置来源 | 完成情况 |','|---|---|---|---|---|'];
-  const row=(role,agent,state)=>{
-    const d=agent?.display;
-    const source=d?.modelSource===d?.effortSource?d?.modelSource:'模型 '+d.modelSource+'、强度 '+d.effortSource;
-    lines.push('| '+prefix+role+' | '+text(d?.model??'未知')+' | '+text(d?.effort??'未知')+' | '+text(source??'未知')+' | '+state+' |');
-  };
-  row('主会话',runtime.main,mainStatus);
-  if(runtime.advisor)row(runtime.advisor.role,runtime.advisor,runtime.advisor.status==='complete'?'已完成':'有缺口');
-  for(const a of runtime.reviewers??[]){
-    const done=a.role==='AR' && r.verdicts?Object.keys(r.verdicts).length>0:r.completedRoles?.includes(a.role);
-    row(a.role,a,a.replaced?'已替换':done?'已完成':'有缺口');
+  for(const {role,agent,state} of runtimeRows(r,runtime,mainStatus)){
+    lines.push('| '+prefix+role+' | '+runtimeCells(agent?.display).join(' | ')+' | '+state+' |');
   }
-  for(const role of r.roles)if(!r.members[role])row(role,null,'未启动');
   return lines.join('\n');
 }
 

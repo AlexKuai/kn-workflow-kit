@@ -26,7 +26,7 @@
 | 范围 | 模块 | 通过条件 |
 | --- | --- | --- |
 | P0 核心规则 | rules、auto-plan、auto-code、convergence、code-convergence、panel、verification、explore | 行 ≥ 90%，函数 ≥ 95%，分支 ≥ 85% |
-| P1 辅助模块 | advisor、config、domains、explore-output、external、project、guidance、questions、naming、review-output、code-receipt、task-status、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
+| P1 辅助模块 | advisor、config、domains、explore-output、external、project、guidance、questions、naming、review-output、code-receipt、receipt、task-status、runtime、threads、store、workspace、插件 install | 测试必须通过，覆盖率分模块列出，不参与 P0 合计 |
 
 每项比例用八个 P0 模块的已覆盖数量之和除以对应总数之和，按原始计数判定，最后才保留两位小数。缺少或重复采集核心模块、采样为空、计数异常、测试失败或跳过都会使检查失败。即使数字达标，仍须完整执行 14 种原有状态、2 种探索状态与十一条命令的权限矩阵，以及领域资料读取、评审结论、自动循环、基线、规划与代码收敛、身份、仲裁、网页、证据、关键行为、回归和归档场景。添加或调整关键场景时同步核对 `validation/coverage.mjs` 中的必测清单。
 
@@ -126,9 +126,11 @@ Windows、macOS 用不可用的 HTTP 代理测试本地来源，Ubuntu 的 Node.
 
 ### 任务状态回执实测
 
-在无 Git 的空目录复制 `.agents`，用真实 Codex CLI 发送一次 `$kn-plan`，给出明确的整数加法器输入、输出和错误行为，要求只做首次规划。不要指定回执格式。用同一会话标识只读运行 `node .agents/kn/scripts/kn.mjs status`，对比最终回答与 `taskStatusMarkdown` 全文。确认表头、13 行及顺序一致，状态为 `planned`，推理配置和推荐菜单独立显示。检查规划正文未混入回执。单次限时 8 分钟。
+在无 Git 的空目录复制 `.agents`，用真实 Codex CLI 发送一次 `$kn-plan`，给出明确的整数加法器输入、输出和错误行为，要求只做首次规划。不要指定回执格式。用同一会话标识只读运行 `node .agents/kn/scripts/kn.mjs status`，核对规划摘要显示 `planned`、第 1 轮、未探索、规划 v1 和实现 v0。推理配置与菜单独立显示，命令、参数标记和执行效果对应。再主动查询完整状态，对照 `taskStatusMarkdown` 检查 13 项及顺序。检查规划正文未混入回执。单次限时 8 分钟。
 
 ### 自适应探索实测
+
+**双端回执短测**　同一临时项目在 App 和 CLI 分别检查一条规划、一条评审和一次暂停恢复。确认推荐唯一、菜单可复制、已完成角色按来源分组，关键缺口仍可见。用带中文、空格和括号的项目目录点击 App 链接，核对终端路径，迁移目录后查询。检查暂停、单独恢复绑定和归档的完整快照。分别记录客户端版本、界面及未验证项目，模拟输出不能代替界面操作。
 
 **图文归档短测**　在无 Git 的临时项目复制 `.agents`，用真实 Codex CLI 发送 `$kn-explore 请画图并用 TypeScript 伪代码解释只读工具的调用路径。先校验参数和权限，拒绝时不访问下游，允许时调用一次，超时直接返回错误。比较宿主与工具内部校验的取舍。仅学习，离线，无需顾问。` 单次限时 20 分钟。检查终端字符图的方向和关键分支，分别打开回执中的主题和汇总入口，用开发用的 Mermaid CLI 渲染主题文档，核对讲解、图和示例的一致性。检查状态中的入口、待移交清单和目录编号。脚本回归不能代替这项内容核对。
 

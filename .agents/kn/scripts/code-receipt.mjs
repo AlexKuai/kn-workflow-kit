@@ -1,4 +1,5 @@
-import {causeLabels,runtimeTable,scopeCounts,section,sortedFindings,testLines,text} from './review-output.mjs';
+import {causeLabels,scopeCounts,section,sortedFindings,testLines,text} from './review-output.mjs';
+import {renderFooter} from './receipt.mjs';
 import {verificationSummary} from './verification.mjs';
 import {testSummary} from './project.mjs';
 
@@ -108,41 +109,12 @@ function scope(r,out){
     lines.push('- 仲裁 '+text(key)+' · '+text(v.choice==='unknown'?'未决':v.choice==='dismiss'?'驳回':v.choice));
   if(!out.lastReview.gaps.length)lines.push('- 缺口 · 无');
   for(const gap of out.lastReview.gaps)lines.push('- 缺口 · '+text(gap));
-  lines.push('- [完整评审报告](./.kn/tasks/'+out.task+'/'+out.completed+')');
-  const run=out.autoCode;
-  if(run){
-    const link=(label,path)=>'['+label+'](./.kn/tasks/'+out.task+'/'+path+')';
-    const paths=run.steps.map(s=>link((s.action==='code'?'实现':'评审')+' v'+s.code,s.path));
-    if(run.stopped)paths.push(link('停止诊断',run.stopped.path));
-    lines.push('- 自动步骤 · '+paths.join(' → '));
-  }
-  return lines.join('\n');
-}
-
-function runtime(r,data,run){
-  const lines=[runtimeTable(r,data,run?.steps.length===0?'历史记录':'已完成')];
-  if(run){
-    for(const s of run.steps.slice(0,-1)){
-      const reviewers=s.runtime.reviewers??[];
-      const roles=s.action==='code'?[]:r.roles;
-      const members=Object.fromEntries(reviewers.map(m=>[m.role,m]));
-      lines.push(runtimeTable({roles,members,completedRoles:s.completedRoles},s.runtime,'已完成',
-        (s.action==='code'?'实现':'评审')+' v'+s.code+' · '));
-    }
-    if(run.stopped)lines.push(runtimeTable({roles:[]},run.stopped.runtime,'已停止','诊断 · '));
-  }
-  const comparison=data.threadComparison;
-  if(comparison?.status==='different'){
-    lines.push('','线程配置可能尚未同步。');
-    for(const d of comparison.differences)lines.push('- '+d.role+(d.replaced?'（已替换）':'')+
-      ' · '+(d.field==='effort'?'思考强度':'模型')+' · 主会话 '+text(d.main)+'，子 Agent '+text(d.value));
-  }
   return lines.join('\n');
 }
 
 // 使用最终状态和合法菜单，绝不从快照推测推荐命令或重新判级。
-export function renderCodeReceipt(r,out){
-  const {lastReview:last,decisionSummary,taskStatusMarkdown,next}=out;
+export function renderCodeReceipt(r,out,app=false){
+  const {lastReview:last,decisionSummary}=out;
   const rows=sortedFindings(r.findings);
   const done=r.completedRoles?.length??last.fixedRoles?.done??'未知';
   const levels=['P0','P1','P2','P3'].map(level=>level+' '+rows.filter(f=>f.level===level).length+' 项');
@@ -164,8 +136,6 @@ export function renderCodeReceipt(r,out){
     progress.push('- '+text(repair.analysis)+' · '+text(repair.stop));
     if(advisor?.gap)progress.push('- 顾问缺口 · '+text(advisor.gap));
   }
-  const menu=next.map(item=>'- '+(item.recommended?'⭐ 推荐 ':'')+'`'+
-    [item.command,item.argument].filter(Boolean).join(' ')+'`  \n  '+item.description.replaceAll('\n','  \n  '));
   return [
     section('一、评审结果总览',summary.join('\n\n')),
     findings('二、阻塞问题',rows.filter(f=>f.level!=='P3')),
@@ -174,8 +144,6 @@ export function renderCodeReceipt(r,out){
     section('五、移交验证结果',verification(r)),
     section('六、实际效果验证',actual(r)),
     section('七、评审范围与缺口',scope(r,out)),
-    section('八、任务状态',taskStatusMarkdown),
-    section('九、本次推理配置',runtime(r,out.runtime,run)),
-    section('十、接下来可以执行',menu.join('\n'))
+    renderFooter(out,{app,review:r})
   ].join('\n\n');
 }

@@ -15,9 +15,11 @@ const rows=tag=>manual.split('<!-- '+tag+' -->\n')[1].split('\n\n')[0].split('\n
 const args=Object.fromEntries(rows('命令表').map(([cmd,argument])=>[cmd,argument==='—'?'':argument]));
 const states=rows('状态表');
 const unbound=['idle','paused'];
-test('手册首次规划回执包含完整的任务状态表',()=>{
+test('手册的日常规划使用版本摘要，查询示例保留完整状态',()=>{
   const example=manual.split('**简化回执示例**')[1].split('## 5 核心概念')[0];
-  const table=example.split('**任务状态**\n\n')[1]?.split('\n\n')[0];
+  assert.match(example,/\| 需求轮次 \| 探索 \| 规划 \| 实现 \|[\s\S]*\| 第 1 轮 \| 未探索 \| v1 \| v0 \|/);
+  assert.doesNotMatch(example,/阻塞问题 \| 0 项/);
+  const table=manual.split('**完整状态示例**')[1].split('\n\n')[1];
   const plan={id:'KN-20261215-命令行整数加法器',round:1,plan:1,code:0,issues:[],verificationItems:[]};
   assert.equal(table,renderTaskStatus(plan,'planned'));
 });
@@ -135,14 +137,15 @@ test('逐项核对手册 16 种情形下的白名单、推荐项及参数规则'
 test('手册的首次规划、同轮 v13 和实现后换轮菜单与真实脚本回执逐行一致',ctx=>{
   const s=sandbox(ctx);
   function compare(result,commands){
-    const lines=result.next.filter(x=>!commands || commands.includes(x.command)).map(x=>{
-      const title=[x.recommended?'⭐':'•',x.command,x.argument].filter(Boolean).join(' ');
-      return title+'\n   '+x.description.replaceAll('\n','\n   ');
-    });
-    assert.equal(lines.length,commands?.length??8);
+    const menu=result.receiptMarkdown.split('接下来可以执行\n\n')[1];
+    const lines=menu.split('\n').filter(line=>!commands || commands.some(cmd=>line.includes('`'+cmd+'`')));
+    if(!commands)assert.deepEqual(lines.slice(0,2),['| 命令 | 参数 | 执行效果 |','| --- | --- | --- |']);
+    assert.equal(commands?lines.length:lines.length-2,commands?.length??8);
     assert.ok(manual.includes(lines.join('\n')),lines.join('\n'));
   }
+  s.bind({KN_SESSION_ID:'one',KN_VIEW:'app'});
   compare(s.doPlan());
+  s.bind('one');
   for(let version=2;version<=13;version++){
     s.ok('plan','补充验收条件');
     assert.equal(s.finish().plan,version);

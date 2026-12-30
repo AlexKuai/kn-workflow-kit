@@ -14,8 +14,9 @@ function check(s,r,expected){
   if(code){
     assert.deepEqual([...content.matchAll(/^\| (F\d+) \| (P\d) \| /gm)].map(m=>m[1]+m[2]),expected);
     assert.ok(content.includes(r.decisionSummary.markdown));
-    assert.ok(content.includes(r.taskStatusMarkdown));
-    assert.ok(content.includes('](./.kn/tasks/'+r.task+'/'+r.completed+')'));
+    assert.ok(!content.includes(r.taskStatusMarkdown));
+    assert.ok(body.includes(r.taskStatusMarkdown));
+    assert.ok(content.includes('`.kn/tasks/'+r.task+'/'+r.completed+'`'));
   }else assert.ok(body.includes(content));
   assert.deepEqual([...body.matchAll(/^### [🔴🔵] (F\d+) · (P\d) · /gmu)].map(m=>m[1]+m[2]),expected);
   assert.equal((body.match(/^### [🔴🔵] F/gmu)??[]).length,expected.length);
@@ -162,17 +163,20 @@ test('精简代码回执由脚本直接生成十节，恢复和无法委派时�
     assert.deepEqual(md.match(/^## .+$/gm),['## 一、评审结果总览','## 二、阻塞问题（0）','## 三、非阻塞建议（0）',
       '## 四、历史问题复核与收敛分析','## 五、移交验证结果','## 六、实际效果验证','## 七、评审范围与缺口',
       '## 八、任务状态','## 九、本次推理配置','## 十、接下来可以执行']);
-    assert.equal(md.split('## 八、任务状态\n\n')[1].split('\n\n## 九、')[0],response.taskStatusMarkdown);
+    assert.ok(md.includes(response.task) && md.includes(response.state));
+    assert.ok(archive(s,response.completed).includes(response.taskStatusMarkdown));
     assert.ok(md.includes(response.decisionSummary.markdown));
-    assert.ok(md.includes('](./.kn/tasks/'+response.task+'/'+response.completed+')'));
+    assert.ok(md.includes('`.kn/tasks/'+response.task+'/'+response.completed+'`'));
     const menu=md.split('## 十、接下来可以执行')[1];
     assert.equal(menu.match(/⭐/g).length,1);
     let position=-1;
     for(const item of response.next){
-      const label=[item.command,item.argument].filter(Boolean).join(' ');
+      const label=item.command;
       const index=menu.indexOf('`'+label+'`');
       assert.ok(index>position,menu);
       assert.equal(menu.slice(0,index).split('\n').at(-1).includes('⭐'),item.recommended);
+      const kind=item.argument.startsWith('<')?'必填':item.argument?'选填':'无';
+      assert.ok(menu.slice(index).startsWith('`'+label+'` · '+kind+' · '));
       position=index;
       for(const line of item.description.split('\n')){
         position=menu.indexOf(line,position);
@@ -181,7 +185,8 @@ test('精简代码回执由脚本直接生成十节，恢复和无法委派时�
     }
     assert.doesNotMatch(archive(s,response.completed),/接下来可以执行|推荐执行/);
   }
-  assert.equal((passed.reviewMarkdown.match(/^\| CR[1-5] \|/gm)??[]).length,5);
+  assert.match(passed.reviewMarkdown,/CR1–CR5.*5\/5/);
+  assert.equal(archive(s,passed.completed).match(/^\| CR[1-5] \|/gm).length,5);
   assert.equal(archive(s,missing.completed),history);
   assert.match(archive(s,passed.completed),/cli.*fixture.*result/);
   assert.doesNotMatch(passed.reviewMarkdown,/fixture|宿主无法委派/);

@@ -448,6 +448,8 @@ test('规划直接创建关键行为，跳过两类评审仍移交，证据被�
   assert.match(invalid.decisionSummary.reason,/证据/);
   assert.equal(invalid.decisionSummary.command,'$kn-review-code');
   assert.doesNotMatch(invalid.decisionSummary.markdown,/可以归档|\$kn-done/);
+  assert.match(invalid.receiptMarkdown,/最近评审报告（历史）[\s\S]*关键行为验证 \| 0\/1[\s\S]*⭐ 推荐 .\$kn-review-code/);
+  assert.doesNotMatch(invalid.receiptMarkdown,/代码评审通过|\$kn-done/);
   assert.deepEqual(invalid.verificationSummary,{critical:'0/1',regression:'0/0',pending:['V1']});
   assert.equal(invalid.verificationItems[0].status,'pending');
   assert.match(invalid.taskStatusMarkdown,/已实现，待评审[\s\S]*关键行为验证 \| 0\/1[\s\S]*移交验证 \| 0\/1/);
