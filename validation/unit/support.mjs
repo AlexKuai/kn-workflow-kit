@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ask,answer,pendingQuestion,requireAnswered} from '../../.agents/kn/scripts/questions.mjs';
+import {ask,answer,pendingQuestion,requireAnswered,textDelivery} from '../../.agents/kn/scripts/questions.mjs';
 import {taskLabel,isTaskId,localDay,nextId} from '../../.agents/kn/scripts/naming.mjs';
 import {advisorInput,advisorStep,invalidateAdvisor,requestAdvisor,revisionQuestion,validateRevision} from '../../.agents/kn/scripts/advisor.mjs';
 import {task,finding,main,artifact} from './fixture.mjs';
@@ -31,6 +31,37 @@ test('卡片优先级与文字回退，选项清理保留小数，原答仅分�
     assert.equal(pendingQuestion(op),undefined);
     assert.throws(()=>answer(t,[q.id,'1'],2),/已回答/);
     assert.deepEqual(t.decisions,['精度\n用户确认：整数']);
+  }
+});
+
+test('同步不可用时只降级到已声明的工具，取消和失效只给原题文字',()=>{
+  for(const mode of ['sync','sync,async','sync,async,cli']){
+    const t=task();
+    const d=ask(t.op,[mode,'启动页？','工作台，直达工具','总览，查看数据'],0);
+    const q=pendingQuestion(t.op);
+    assert.equal(d.notice,'');
+    const fallback=textDelivery(q.text);
+    assert.equal(fallback.tool,null);
+    assert.match(fallback.notice,/启动页？\n1\. 工作台，直达工具 ⭐ 推荐\n2\. 总览，查看数据\n.*直接回复编号或文字/);
+    assert.doesNotMatch(fallback.notice,/卡片|Shift/);
+    if(mode==='sync')assert.equal(d.alternate,undefined);
+    else {
+      assert.equal(d.alternate.tool,'request_user_input_async');
+      assert.ok(d.alternate.notice.startsWith(q.text+'\n'));
+      assert.equal(d.alternate.notice.includes('Shift + ←'),mode.endsWith(',cli'));
+    }
+    assert.equal(t.op.notes.length,1);
+    assert.throws(()=>answer(t,[q.id,'{"requestId":"card","accepted":true}'],1),/受理/);
+    assert.throws(()=>answer(t,[q.id,'{"accepted":false,"reason":"unavailable"}'],1),/受理/);
+    assert.deepEqual(pendingQuestion(t.op),q);
+  }
+});
+
+test('保留结构化需求和提到回执的自由答复',()=>{
+  for(const value of ['{暂未定义}','{"page":"home"}','显示 accepted: true 字样','{"body":{"accepted":true}}']){
+    const t=task();
+    ask(t.op,['text','内容？','甲','乙'],0);
+    assert.equal(answer(t,[pendingQuestion(t.op).id,value],1).value,value);
   }
 });
 

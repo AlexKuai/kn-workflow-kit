@@ -219,13 +219,18 @@ test('插件探索方向卡可恢复，按随包示例归档不会采纳方向�
   const s=sandbox(ctx,plugin);
   const content=fs.readFileSync(path.join(plugin,'kn/workflows/explore-orientation.md'),'utf8');
   const example=JSON.parse(content.match(/```json\r?\n([\s\S]+?)\r?\n```/)[1]);
+  s.bind({KN_SESSION_ID:'one',KN_VIEW:'app'});
   const first=s.ok('explore','我不熟悉 Agent 工具调用，想先了解如何建单');
-  const {pendingQuestion:q}=s.ok('ask',first.operation.id,'async','想先了解什么？','避免重复建单','日志记录');
+  const {pendingQuestion:q,delivery}=s.ok('ask',first.operation.id,'async','想先了解什么？','避免重复建单','日志记录');
+  assert.match(delivery.notice,/1\. 避免重复建单 ⭐ 推荐\n2\. 日志记录/);
+  assert.doesNotMatch(delivery.notice,/Shift/);
   s.finish(undefined,example,true);
   s.ok('pause');
   s.bind('next');
   const resumed=s.ok('resume',first.task);
   assert.deepEqual(resumed.pendingQuestion,q);
+  assert.equal(resumed.delivery.tool,null);
+  assert.ok(resumed.delivery.notice.startsWith(q.text+'\n'));
   s.ok('answer',resumed.operation.id,q.id,'1');
   const done=s.finish(undefined,example);
   assert.equal(done.state,'exploring');
@@ -233,6 +238,7 @@ test('插件探索方向卡可恢复，按随包示例归档不会采纳方向�
   assert.deepEqual(done.exploration.pending,[]);
   assert.deepEqual(done.exploration.gaps,[]);
   assert.deepEqual(done.next.map(x=>x.command),['$kn:explore','$kn:status','$kn:pause']);
+  assert.match(done.receiptMarkdown,/⭐ 推荐 `\$kn:explore`/);
   s.fail('plan');
 });
 

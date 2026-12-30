@@ -20,7 +20,7 @@ import {receipt} from './runtime.mjs';
 import { randomUUID } from 'node:crypto';
 import { authorize, check, hasText, planTarget, review, revise } from './rules.mjs';
 import { hash, safePath, dirOf, read, snapshot, write } from './workspace.mjs';
-import { ask, answer, requireAnswered, pendingQuestion } from './questions.mjs';
+import { ask, answer, requireAnswered, pendingQuestion, textDelivery } from './questions.mjs';
 import { session, hasSession, now, all, create, initBaseline, save, inspect, locked, result, view, setHead } from './store.mjs';
 
 const [cmd = 'status', ...args] = process.argv.slice(2);
@@ -31,6 +31,8 @@ const input = named ? args[3] : args.join(' ').trim();
 const mine = () => all().find(t => t.owner === session);
 const app=process.env.KN_VIEW==='app';
 function output(data){
+  if(data.pendingQuestion && !data.error && ['status','resume','restart'].includes(cmd))
+    data={delivery:textDelivery(data.pendingQuestion.text),...data};
   if(!data.error && cmd==='status')
     data={decisionSummary:decisionSummary(data),...data};
   if(!data.reviewMarkdown && (!data.operation || cmd==='status' || data.error)){

@@ -58,10 +58,12 @@ test('手册目录、章节、相对链接和场景标记可用',()=>{
   assert.deepEqual(headings.map(m=>Number(m[1])),Array.from({length:20},(_,i)=>i+1));
   const anchors=headings.map(m=>m[1]+'-'+m[2]);
   for(const id of anchors)assert.ok(manual.includes('](#'+id+')'),id);
-  // 目录仍须完整列出二十章。正文和 README 也可直达编号小节，锚点省略编号中的点。
+  // 目录仍须完整列出二十章。正文和 README 可直达编号小节或纯中文四级标题。
   for(const [,chapter,section,title] of manual.matchAll(/^### (\d+)\.(\d+) ([\p{Script=Han}]+)$/gmu))
     anchors.push(chapter+section+'-'+title);
+  for(const [,title] of manual.matchAll(/^#### ([\p{Script=Han}]+)$/gmu))anchors.push(title);
   assert.ok(anchors.includes('163-已有项目的规划与测试'));
+  assert.ok(anchors.includes('在哪里回看探索图文'));
   for(const [,link] of manual.matchAll(/\]\(#([^)]+)\)/g))assert.ok(anchors.includes(link),link);
   for(const rel of ['README.md','CONTRIBUTING.md','AGENTS.md','产品设计原则与演进路线.md','参考技能能力对照.md','validation/README.md','validation/验收报告.md']) {
     const md=fs.readFileSync(path.join(root,rel),'utf8');

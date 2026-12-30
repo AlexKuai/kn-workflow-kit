@@ -92,6 +92,8 @@ test('实现和两种评审中的待答问题跨重启保留，评审原答可�
     const {pendingQuestion:q}=ok('ask',op,'text',title,...choices.slice(0,2));
     const restarted=ok('restart',op,'重新核验');
     assert.deepEqual(restarted.pendingQuestion,q);
+    assert.equal(restarted.delivery.tool,null);
+    assert.ok(restarted.delivery.notice.startsWith(q.text+'\n'));
     const id=restarted.operation.id;
     assert.match(finish(report(),{},true).error,/待答/);
     const raw='选择总览，保留工作台入口';
