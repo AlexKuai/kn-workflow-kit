@@ -92,6 +92,13 @@ export function documentLink(id,label,relative,app){
 
 const actionName={plan:'规划',code:'实现','review-plan':'评审','review-code':'评审'};
 const stepLabel=s=>actionName[s.action]+' v'+(s.action.endsWith('plan')?s.plan:s.code);
+const outcomes={blocked:'有阻塞',advice:'通过，有建议',pass:'通过',incomplete:'未完成'};
+
+function documentLabel(step,final){
+  if(!step.action.startsWith('review-'))return stepLabel(step);
+  const outcome=step.gaps?.length?'未完成，有缺口':outcomes[step.outcome]??'结果未记录';
+  return stepLabel(step)+' · '+outcome+(final?' · 完整评审报告':'');
+}
 
 function documents(out,app,run){
   const id=out.task??out.released;
@@ -103,7 +110,9 @@ function documents(out,app,run){
   if(out.outcome==='done')add('任务归档总结','summary.md');
   if(file?.startsWith('plans/'))add('规划 v'+out.plan,file);
   if(file?.startsWith('implementations/'))add('实现 v'+out.code,file);
-  if(file?.startsWith('reviews/'))add('完整评审报告',file);
+  // 按实际完成顺序展示步骤。同一份最终报告、规划和停止诊断只引用一次。
+  for(const s of run?.steps??[])add(documentLabel(s,s.path===file),s.path);
+  if(file?.startsWith('reviews/'))add(run?.stopped?'历史完整评审报告':'完整评审报告',file);
   if(run?.existing)add('复用规划评审报告',run.existing);
   if(out.explorationLinksMarkdown)links.set('explore',out.explorationLinksMarkdown);
   if(out.task && !out.error && !file?.startsWith('explorations/')){
@@ -112,7 +121,6 @@ function documents(out,app,run){
     add('最近实现记录',out.latestCode);
     add('最近评审报告（历史）',out.latestReview);
   }
-  for(const s of run?.steps??[])add(stepLabel(s),s.path);
   if(run?.stopped)add('停止诊断',run.stopped.path);
   return [...links.values()].map(line=>line.startsWith('- ')?line:'- '+line).join('\n');
 }

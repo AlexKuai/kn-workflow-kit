@@ -14,6 +14,8 @@ const pass=()=>report([],{resolved:{F1:'验收要求与算法一致'}});
 const task=s=>JSON.parse(fs.readFileSync(path.join(s.dir(),'task.json')));
 function active(r,action,reviews){
   assert.equal(r.decisionSummary,undefined);
+  assert.equal(r.reviewMarkdown,undefined);
+  assert.equal(r.receiptMarkdown,undefined);
   assert.equal(r.operation.action,action);
   assert.equal(r.autoPlan.reviews,reviews);
   assert.equal(r.autoPlan.limit,3);
@@ -24,6 +26,9 @@ function stopped(r,reason,state,reviews){
   assert.equal(r.state,state);
   assert.equal(r.operation,undefined);
   assert.equal(r.autoPlan.reason,reason);
+  assert.ok(r.reviewMarkdown.includes('完整评审 '+reviews+'/3'));
+  assert.equal(r.reviewMarkdown.match(/## 十、接下来可以执行/g).length,1);
+  for(const step of r.autoPlan.steps)assert.ok(r.reviewMarkdown.includes(step.path));
   assert.equal(r.decisionSummary.command,r.next.find(n=>n.recommended).command);
   assert.equal(r.autoPlan.reviews,reviews);
   if(reason==='ready')assert.equal(r.next[0].command,'$kn-code');
@@ -71,6 +76,8 @@ test('已有规划从评审开始，聚焦复审关闭阻塞，不重复写需�
   assert.equal(b.operation.panel.planning.mode,'focused');
   const c=s.finish(pass());
   stopped(c,'ready','plan-pass',2);
+  assert.match(c.reviewMarkdown,/评审 v1.*阻塞.*1-plan.md[\s\S]*规划 v2.*plans\/v2.md[\s\S]*评审 v2.*通过.*2-plan.md/);
+  assert.match(c.reviewMarkdown,/阻塞变化.*v1 1 项.*v2 0 项/);
   assert.equal(c.plan,2);
   assert.equal(task(s).requirements.length,1);
   assert.equal(new Set(task(s).reviews.flatMap(x=>x.agents)).size,8);
@@ -85,10 +92,17 @@ test('第三次通过优先于次数上限，回执丢失可只读找回每一�
   s.finish(undefined,fix);
   skipPA(s,s.finish(report([{...issue('P1'),id:'F1'}])));
   s.finish(undefined,fix);
-  s.finish(pass());
+  const finished=s.finish(pass());
+  stopped(finished,'ready','plan-pass',3);
+  assert.match(finished.reviewMarkdown,/PA.*宿主没有可用名额/);
   const before=task(s);
   const r=s.ok('status');
-  stopped(r,'ready','plan-pass',3);
+  assert.equal(r.reviewMarkdown,undefined);
+  assert.equal(r.state,'plan-pass');
+  assert.equal(r.operation,undefined);
+  assert.deepEqual(r.autoPlan,finished.autoPlan);
+  assert.equal(r.decisionSummary.command,r.next.find(n=>n.recommended).command);
+  assert.equal(r.next[0].command,'$kn-code');
   assert.deepEqual(task(s),before);
   assert.equal(r.autoPlan.steps.length,6);
   for(const step of r.autoPlan.steps){

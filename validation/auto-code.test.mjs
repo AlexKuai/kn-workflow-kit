@@ -158,6 +158,8 @@ for(const proceed of [false,true])test('同一失败连续两次有独立证据�
     const stop=submit(s,op,{runtime:{main},analysis:'入口仍共用舍入逻辑',stop:'没有新的可验证方案'});
     assert.deepEqual([stop.code,stop.autoCode.reviews,stop.autoCode.reason,stop.operation],[3,2,'stalled',undefined]);
     assert.match(stop.reviewMarkdown,/没有新的可验证方案/);
+    assert.match(stop.reviewMarkdown,/完整评审 2\/3[\s\S]*停止诊断.*diagnosis.json/);
+    assert.doesNotMatch(stop.reviewMarkdown,/实现 v4 · 主会话/);
     assert.match(stop.reviewMarkdown,/修复方案 1.*修复方案 2/);
     assert.match(stop.reviewMarkdown,/相同金额仍被舍入/);
     assert.match(stop.reviewMarkdown,/独立顾问资源不足/);
@@ -169,7 +171,8 @@ for(const proceed of [false,true])test('同一失败连续两次有独立证据�
   fix(s,3);
   const last=s.finish(report([repeat]));
   assert.deepEqual([last.code,last.autoCode.reviews,last.autoCode.reason,last.operation],[4,3,'limit',undefined]);
-  assert.match(last.reviewMarkdown,/上限/);
+  assert.match(last.reviewMarkdown,/完整评审 3\/3.*上限/);
+  assert.match(last.reviewMarkdown,/评审 v2.*阻塞[\s\S]*评审 v3.*阻塞[\s\S]*评审 v4.*阻塞/);
   assert.equal(fs.existsSync(path.join(s.dir(),'implementations/v5.md')),false);
   const next=s.ok('auto-code');
   assert.equal(next.autoCode.reviews,0);

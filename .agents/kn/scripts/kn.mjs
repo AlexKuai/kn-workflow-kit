@@ -9,7 +9,7 @@ import {recordConvergence} from './convergence.mjs';
 import {decisionSummary} from './guidance.mjs';
 import {renderTaskStatus} from './task-status.mjs';
 import {renderReview,renderArchive,outsideLines,testLines} from './review-output.mjs';
-import {renderCodeReceipt} from './code-receipt.mjs';
+import {renderReviewReceipt} from './review-receipt.mjs';
 import {renderFooter} from './receipt.mjs';
 import {projectHints,planProject,recordBaseline,finishTests} from './project.mjs';
 import {confirmChanges,describeTarget} from './external.mjs';
@@ -31,7 +31,7 @@ const input = named ? args[3] : args.join(' ').trim();
 const mine = () => all().find(t => t.owner === session);
 const app=process.env.KN_VIEW==='app';
 function output(data){
-  if(!data.error && !data.decisionSummary && (cmd==='status' || (data.reviewMarkdown && !data.operation)))
+  if(!data.error && cmd==='status')
     data={decisionSummary:decisionSummary(data),...data};
   if(!data.reviewMarkdown && (!data.operation || cmd==='status' || data.error)){
     const full=!data.error && (cmd==='status' || data.restored || data.released);
@@ -169,10 +169,8 @@ function start(t,action,text) {
     action=beginAuto(t,text,env);
     if(!action){
       const {review}=read(safePath(dirOf(t),t.autoPlan.existing+'.json'));
-      const reviewMarkdown=renderReview(review,t.reviews.at(-1),t.verificationItems??[]);
       save(t,'auto-ready',{report:t.autoPlan.existing});
-      const out=result(t,{reviewMarkdown});
-      return {receiptMarkdown:renderFooter(out,{app,review}),...out};
+      return finalReview(t,review,result(t));
     }
   }else if(action!=='explore')delete t.autoPlan;
   if(action==='auto-code'){
@@ -222,7 +220,7 @@ function unavailable(t) {
   t.reviews.at(-1).unavailable=true;
   const file='reviews/'+t.reviews.length+'-'+phase+'.md';
   leaveExplore(t,op.action);
-  const {body,reviewMarkdown}=reviewReport(t,data);
+  const body=reviewReport(t,data);
   write(safePath(dirOf(t),file),body);
   write(safePath(dirOf(t),file+'.json'),data);
   t.artifacts.push({action:op.action,path:file,hash:hash(body),round:t.round,plan:t.plan,code:t.code});
@@ -230,7 +228,7 @@ function unavailable(t) {
   advanceAuto(t,op.action,file);
   advanceCode(t,op.action,file,data.runtime,data.review);
   save(t,'review-unavailable',{reason,old:op});
-  return completedResult(t,op.action,data,{incomplete:reason,completed:file,reviewMarkdown});
+  return completedResult(t,op.action,data,{incomplete:reason,completed:file});
 }
 
 function reviewReport(t,data,notes){
@@ -243,19 +241,18 @@ function reviewReport(t,data,notes){
   if(last.phase==='code')recordCodeReview(t,data.review);
   const items=data.review.verificationItems??t.verificationItems??[];
   const full=renderReview(data.review,last,items);
-  return {reviewMarkdown:last.phase==='plan'?full:undefined,
-    body:renderArchive(full,data,last,notes,renderTaskStatus(t,t.state))};
+  return renderArchive(full,data,last,notes,renderTaskStatus(t,t.state));
 }
 
-// 先保存完整报告，再用本次响应生成会话正文。将正文前置，避免证据数组较长时遮住回执。
-function completedResult(t,action,data,{reviewMarkdown,...extra}){
-  const out=result(t,{...extra,runtime:data.runtime});
-  if(runningCode(t))return out;
-  if(action==='review-plan' && !out.operation)
-    return {receiptMarkdown:renderFooter(out,{app,review:data.review}),...out,reviewMarkdown};
-  if(action!=='review-code')return {...out,reviewMarkdown};
+// 完整报告已落盘。聊天只展示最后一次评审及本次菜单，中间步骤不组装回执。
+function finalReview(t,review,out){
   out.decisionSummary=decisionSummary(out);
-  return {reviewMarkdown:renderCodeReceipt(data.review,out,app),...out};
+  return {reviewMarkdown:renderReviewReceipt(review,out,app,t),...out};
+}
+
+function completedResult(t,action,data,extra){
+  const out=result(t,{...extra,runtime:data.runtime});
+  return action.startsWith('review-') && !out.operation?finalReview(t,data.review,out):out;
 }
 
 // 无新修法时保留最后已评版本。诊断独立落盘，不能重写原评审或冒充又一次实现。
@@ -296,7 +293,7 @@ function finish(t) {
     t.decisions.push(...data.decisions);
   }
   const web = t.web || env.current.web || op.web || data.web === true;
-  let name,matrix,reviewMarkdown,coverageMarkdown;
+  let name,matrix,coverageMarkdown;
   if(action==='explore'){
     name=archiveTopic(t,data);
     coverageMarkdown=renderCoverage(data.exploration.coverage,{current:true});
@@ -334,7 +331,7 @@ function finish(t) {
   data.runtime=receipt({main:data.runtime.main,reviewers:op.panel && data.runtime.reviewers,
     advisor:['plan','explore','code'].includes(action) && data.runtime.advisor},op.panel?.roles);
   if(action!=='explore')leaveExplore(t,action);
-  if(action.startsWith('review-'))({body,reviewMarkdown}=reviewReport(t,data,body));
+  if(action.startsWith('review-'))body=reviewReport(t,data,body);
   if(action!=='explore')t.web = web;
   if(matrix)write(file(matrix.path),data.testMatrix);
   write(file(name),body);
@@ -369,7 +366,7 @@ function finish(t) {
     if(next.startsWith('review-'))startPanel(t,env.changes,false,env.current.files);
   }
   save(t,'finish',{action,id:op.id,path:name,runtime:data.runtime});
-  return completedResult(t,action,data,{completed:name,reviewMarkdown,coverageMarkdown,
+  return completedResult(t,action,data,{completed:name,coverageMarkdown,
     explorationLinksMarkdown:action==='explore'?explorationLinks(t,true,app):undefined});
 }
 

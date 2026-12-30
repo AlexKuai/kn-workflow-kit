@@ -42,6 +42,8 @@ test('插件带有本地清单、十一条命令、协议、许可和插件版�
   }
   assert.match(files['kn/用户手册.md'],/⭐ 推荐执行 .\$kn:plan/);
   assert.match(files['kn/workflows/protocol.md'],/decisionSummary\.markdown/);
+  assert.match(files['kn/workflows/protocol.md'],/规划评审、代码评审及两种自动循环[\s\S]*reviewMarkdown 的十节/);
+  assert.doesNotMatch(files['kn/templates/panel.md'],/规划评审返回前七节/);
   assert.match(files['kn/workflows/protocol.md'],/taskStatusMarkdown/);
   assert.doesNotMatch(JSON.stringify(files),/产品设计原则与演进路线/);
   assert.ok(files['kn/LICENSE']);
@@ -291,8 +293,9 @@ test('工作区隔离，旧任务能由插件接续，缓存不写入工作资�
   s.finish(report([issue('P1')]));
   s.finish(undefined,{handled:{F1:'使用 BigInt'},revisions:{F1:{kind:'technical'}}});
   const ready=s.finish(report([],{resolved:{F1:'满足精度'}}));
-  assert.match(ready.reviewMarkdown,/阻塞问题（0）\n\n无[\s\S]*F1.*已解决.*满足精度/);
-  assert.equal(s.ok('auto-plan').reviewMarkdown,ready.reviewMarkdown);
+  assert.match(ready.reviewMarkdown,/阻塞问题（0）[\s\S]*旧项关闭 1\/1/);
+  assert.match(fs.readFileSync(path.join(s.dir(),ready.completed),'utf8'),/F1.*已解决.*满足精度/);
+  assert.match(s.ok('auto-plan').reviewMarkdown,/复用[\s\S]*完整评审 0\/3[\s\S]*\$kn:code/);
   assert.equal(ready.next[0].command,'$kn:code');
   assert.equal(ready.decisionSummary.command,'$kn:code');
   assert.match(ready.decisionSummary.markdown,/\$kn:code/);
@@ -306,7 +309,7 @@ test('工作区隔离，旧任务能由插件接续，缓存不写入工作资�
   assert.equal(reviewed.next[0].command,'$kn:done');
   assert.equal(reviewed.decisionSummary.command,'$kn:done');
   assert.deepEqual(s.ok('status').decisionSummary,reviewed.decisionSummary);
-  assert.match(reviewed.reviewMarkdown,/非阻塞建议（0）\n\n无[\s\S]*实际效果验证/);
+  assert.match(reviewed.reviewMarkdown,/非阻塞建议（0）[\s\S]*实际效果验证/);
   assert.match(reviewed.reviewMarkdown,/## 十、接下来可以执行[\s\S]*⭐.*\$kn:done/);
   assert.doesNotMatch(reviewed.reviewMarkdown,/\$kn-/);
   s.ok('done');
