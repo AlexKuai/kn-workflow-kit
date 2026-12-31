@@ -41,6 +41,10 @@ try{
   const installed=()=>JSON.parse(fs.readFileSync(path.join(home,'kn-workflow-kit/.kn-install.json')));
   const old=installed();
   const custom=path.join(cwd,'.kn/domains/inspection.md');
+  const general=path.join(cwd,'.kn/kn-domains/3d-graphics.md');
+  fs.mkdirSync(path.dirname(general),{recursive:true});
+  const graphics=fs.readFileSync(path.join(root,'kn-domains/3d-graphics.md'));
+  fs.writeFileSync(general,graphics);
   const example=fs.readFileSync(path.join(old.installedPath,'kn/templates/domain.md'));
   fs.mkdirSync(path.dirname(custom),{recursive:true});
   fs.writeFileSync(custom,example);
@@ -51,8 +55,9 @@ try{
   assert.notEqual(current.installedPath,old.installedPath);
   assert.equal(current.version,nextVersion);
   const domains=path.join(current.installedPath,'kn/scripts/domains.mjs');
+  assert.ok(!fs.existsSync(path.join(current.installedPath,'kn/domains')));
   const lookup=JSON.parse(run([domains,'read','inspection','3d-graphics']));
-  assert.deepEqual(lookup.domains.map(x=>[x.id,x.source]),[['3d-graphics','builtin'],['inspection','project']]);
+  assert.deepEqual(lookup.domains.map(x=>[x.id,x.source]),[['3d-graphics','general'],['inspection','project']]);
   assert.deepEqual(lookup.warnings,[]);
   assert.deepEqual(fs.readFileSync(custom),example);
   assert.ok(run([file,'status']).includes('插件版本 '+nextVersion));
@@ -158,5 +163,6 @@ try{
   assert.deepEqual(fs.readFileSync(task),before);
   assert.deepEqual(fs.readFileSync(taskFile),saved);
   assert.deepEqual(fs.readFileSync(custom),example);
+  assert.deepEqual(fs.readFileSync(general),graphics);
   console.log('离线 npm 安装、单文件迁移、任务恢复、重装 CLI、升级和完整卸载通过');
 }finally{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:4});}

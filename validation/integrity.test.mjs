@@ -62,3 +62,18 @@ test('运行配置、MIT 许可证和第三方移植来源齐全',()=>{
     for (const target of ref.adaptedInto) assert.ok(fs.statSync(path.join(kn,target)).isFile(),target);
   }
 });
+
+test('独立领域资料保留 KN 与 GSD 许可、改编来源及对应的十份文档',()=>{
+  const library=path.join(root,'kn-domains');
+  const notice=read(path.join(library,'NOTICE.txt'));
+  for(const license of [path.join(root,'LICENSE'),path.join(kn,'licenses','gsd-core.txt')]){
+    assert.ok(notice.includes(read(license).trim()),license);
+  }
+  assert.match(notice,/https:\/\/github\.com\/open-gsd\/gsd-core\/blob\/[a-f0-9]{40}\/gsd-core\/references\/domain-probes\.md/);
+  const adapted=['authentication','realtime','dashboard','api','database','search','file-management','caching','testing','deployment'];
+  for(const id of adapted){
+    const name=id+'.md';
+    assert.ok(notice.includes(name),name);
+    assert.ok(fs.statSync(path.join(library,name)).isFile(),name);
+  }
+});

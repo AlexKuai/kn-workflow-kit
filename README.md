@@ -122,7 +122,7 @@ Codex App 用表格展示状态摘要、推理配置和操作菜单，点击链�
 
 不知道从哪问起时，KN 会先介绍关键概念和风险，再用一张卡片让你选择深入方向。选题只决定讨论内容。单独问一个概念时会直接用例子说明。
 
-**一个主题可以跨多个领域。** KN 从内置的 [30 个领域](.agents/kn/domains/)和项目资料中分批选读，沿调用链和异常路径检查遗漏。每批通常读取 1～3 个领域，发现重要关联时继续补读。必要时用脱敏关键词查阅公开资料或请一位同配置的独立顾问。
+**一个主题可以跨多个领域。** 默认无需安装资料。模型根据目标和项目证据自主选择方向，沿调用链和异常路径检查遗漏。必要时用脱敏关键词查阅公开资料或请一位同配置的独立顾问。
 
 例如发送 `$kn:explore 手机离线记录了两次设备读数，恢复联网后上传到一半应用被关闭，怎样避免漏传和重复入账？`。KN 可以一起检查移动端状态恢复、设备读数编号、本地缓存和 API 重试。[手册第 7 章](.agents/kn/用户手册.md#7-十一条命令)第 7.10 节还提供了桌面端插件升级、数据处理与 ETL、国际化与本地化的探索示例。
 
@@ -130,7 +130,31 @@ Codex App 用表格展示状态摘要、推理配置和操作菜单，点击链�
 
 **回看探索图文**　每次探索结束，点击「本次探索完整文档」查看讲解、示例与方案取舍，点击「当前探索版本汇总及目录」按主题查找。探索和规划在 Codex App 优先显示 Mermaid，在终端或界面不明时用字符图。可直接指定“用 ASCII 连接符画图”。文档保留完整 Mermaid 图。找不到上一次的链接时，发送 `$kn:status`。
 
-**可以给项目补充领域问题。** 例如楼层浏览器可在项目根目录添加 `.kn/domains/3d-graphics.md`，补充本项目切层时的选中和告警规则。也可以按[模板](.agents/kn/templates/domain.md)新增 `.kn/domains/inspection.md`。下次探索会自动发现，同名资料与内置内容一起使用，升级无需重做。也可以先发 `$kn:explore 请把离线巡检的讨论整理成领域问题库 Markdown 草稿`，核对后自行保存。详见[编写说明](.agents/kn/workflows/explore-domains.md#编写与扩展)。
+**可选领域资料**　[30 份通用资料](kn-domains/)独立于插件和复制版。使用 `$kn:explore` 时按需参考，单独更新资料无需重装 KN。
+
+- **整套使用**　从仓库 `main` 的 **Code → Download ZIP** 获取源码，解压后将根目录的 `kn-domains/` 文件夹复制到目标项目的 `.kn/` 下。
+- **只选一份**　例如打开 [API](kn-domains/api.md)，下载原始 Markdown，保存为 `.kn/kn-domains/api.md`。请保留[来源与许可](kn-domains/NOTICE.txt)。
+- **项目自定义**　按[模板](.agents/kn/templates/domain.md)编写 `.kn/domains/api.md`。KN 同时参考两份同名资料，优先采用有依据的项目约束。更新通用资料时只替换 `.kn/kn-domains/` 里的文件。
+
+<details>
+<summary>按领域查阅通用资料</summary>
+
+| 讨论重点 | 可查阅的领域 |
+| --- | --- |
+| 身份、交互与接口 | [认证](kn-domains/authentication.md)、[实时通信](kn-domains/realtime.md)、[仪表盘](kn-domains/dashboard.md)、[API](kn-domains/api.md) |
+| 数据与交付 | [数据库](kn-domains/database.md)、[搜索](kn-domains/search.md)、[文件管理](kn-domains/file-management.md)、[缓存](kn-domains/caching.md)、[测试](kn-domains/testing.md)、[部署](kn-domains/deployment.md) |
+| 开发工具与框架 | [Agent 框架](kn-domains/agent-framework.md)、[CLI](kn-domains/cli.md)、[类库及 SDK](kn-domains/sdk.md) |
+| 应用与系统设计 | [前端应用与 UI/UX](kn-domains/frontend.md)、[后端服务与系统架构](kn-domains/backend.md)、[3D 图形与可视化](kn-domains/3d-graphics.md)、[大模型应用与 RAG](kn-domains/llm-rag.md)、[并发与任务调度](kn-domains/concurrency.md) |
+| 系统运行与风险 | [应用安全与隐私](kn-domains/security-privacy.md)、[性能与容量](kn-domains/performance.md)、[可观测性与故障排查](kn-domains/observability.md) |
+| 跨系统协作 | [消息队列与事件驱动](kn-domains/messaging.md)、[分布式一致性](kn-domains/consistency.md)、[插件与扩展机制](kn-domains/plugins.md) |
+| 设备与位置 | [设备接入与物联网](kn-domains/iot.md)、[GIS 与空间数据](kn-domains/gis.md) |
+| 终端应用 | [移动端](kn-domains/mobile.md)、[桌面端](kn-domains/desktop.md) |
+| 数据管道 | [数据处理与 ETL](kn-domains/data-etl.md) |
+| 语言与地区 | [国际化与本地化](kn-domains/i18n.md) |
+
+</details>
+
+也可以先发 `$kn:explore 请把离线巡检的讨论整理成领域问题库 Markdown 草稿`，核对后自行保存。详见[编写说明](.agents/kn/workflows/explore-domains.md#编写与扩展)。
 
 需要澄清时，直接在卡片上选择或用文字回复。收到主题总结后，再发 `$kn:explore` 获取下一主题建议，或发 `$kn:explore 首期确认只读，断网时显示上次同步时间` 明确范围。只有你确认采纳的内容才会移交规划。
 

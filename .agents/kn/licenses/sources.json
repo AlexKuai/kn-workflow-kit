@@ -144,7 +144,6 @@
       "gsd-core/references/planner-revision.md",
       "gsd-core/workflows/explore.md",
       "gsd-core/references/questioning.md",
-      "gsd-core/references/domain-probes.md",
       "gsd-core/references/user-profiling.md"
     ],
     "adaptedInto": [
@@ -159,17 +158,7 @@
       "scripts/auto-plan.mjs",
       "workflows/explore.md",
       "workflows/explore-orientation.md",
-      "workflows/explore-domains.md",
-      "domains/authentication.md",
-      "domains/realtime.md",
-      "domains/dashboard.md",
-      "domains/api.md",
-      "domains/database.md",
-      "domains/search.md",
-      "domains/file-management.md",
-      "domains/caching.md",
-      "domains/testing.md",
-      "domains/deployment.md"
+      "workflows/explore-domains.md"
     ],
     "reuseNotes": "licenses/复用对照.md"
   },
