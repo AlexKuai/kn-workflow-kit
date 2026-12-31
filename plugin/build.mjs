@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import {pack} from './npm.mjs';
 import {removeDirectory} from './install.mjs';
-import {builtinDomains} from '../.agents/kn/scripts/domains.mjs';
 import {config,isMain,minimum,requireNode} from '../.agents/kn/scripts/config.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -31,7 +30,6 @@ export function packageFiles(version=config.version){
     'kn/LICENSE':read('.agents/kn/LICENSE')
   };
   const pluginText=text=>text.replaceAll('$kn-','$kn:').replace(/node \.agents\/kn\/scripts\/(kn|domains)\.mjs/g,'node "<插件根>/kn/scripts/$1.mjs"');
-  for(const {id,content} of builtinDomains())files['kn/domains/'+id+'.md']=pluginText(content);
   for(const [dir,list] of Object.entries(resources)){
     for(const name of list){
       const file='kn/'+dir+'/'+name;

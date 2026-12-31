@@ -18,20 +18,25 @@ function source(ctx){
   return dir;
 }
 
-test('新增领域只加一份文档即可打包，非法内置文档中止构建，项目资料永远不打包',async ctx=>{
+test('领域资料与核心构建解耦，新增、损坏和旧版残留均不进入产物',async ctx=>{
   const dir=source(ctx);
-  const {packageFiles}=await import(pathToFileURL(path.join(dir,'plugin/build.mjs')).href);
-  const filename=path.join(dir,'.agents/kn/domains/future-domain.md');
+  const {packageFiles,buildBundles}=await import(pathToFileURL(path.join(dir,'plugin/build.mjs')).href);
+  const bundles=()=>{
+    const {file,tarball}=buildBundles(path.join(dir,'out'));
+    return [file,tarball].map(f=>createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
+  };
+  const before=bundles();
   const sample='# 新领域\n\n关键词：设备、离线\n\n## 适用范围\n设备同步\n\n## 需求完整性\n断网时如何保存记录？\n';
-  fs.mkdirSync(path.dirname(filename),{recursive:true});
-  fs.writeFileSync(filename,sample);
-  fs.mkdirSync(path.join(dir,'.kn/domains'),{recursive:true});
-  fs.writeFileSync(path.join(dir,'.kn/domains/hidden.md'),sample+'本地私有资料');
+  for(const folder of ['kn-domains','.agents/kn/domains','.kn/domains','.kn/kn-domains']){
+    fs.mkdirSync(path.join(dir,folder),{recursive:true});
+    fs.writeFileSync(path.join(dir,folder,'future-domain.md'),sample+'本地私有资料');
+  }
   const files=packageFiles();
-  assert.equal(files['kn/domains/future-domain.md'],sample);
-  assert.doesNotMatch(JSON.stringify(files),/本地私有资料/);
-  fs.writeFileSync(filename,'# 没有实际检查内容');
-  assert.throws(()=>packageFiles(),/future-domain\.md/);
+  assert.ok(!Object.hasOwn(files,'kn/domains/future-domain.md'));
+  assert.ok(!JSON.stringify(files).includes('本地私有资料'));
+  assert.deepEqual(bundles(),before);
+  fs.writeFileSync(path.join(dir,'kn-domains/future-domain.md'),'# 没有实际检查内容');
+  assert.deepEqual(bundles(),before);
 });
 
 test('任务入口和领域查询可用，中文目录连续打包后只保留两份离线产物',async ctx=>{
@@ -40,7 +45,9 @@ test('任务入口和领域查询可用，中文目录连续打包后只保留�
     env:{...process.env,KN_SESSION_ID:'entry',CODEX_HOME:path.join(cwd,'home')}}).trim();
   const scripts='.agents/kn/scripts/';
   assert.equal(JSON.parse(run(scripts+'kn.mjs','status')).state,'idle');
-  assert.ok(JSON.parse(run(scripts+'domains.mjs','list')).domains.some(row=>row.id==='api'));
+  assert.deepEqual(JSON.parse(run(scripts+'domains.mjs','list')),{domains:[],warnings:[]});
+  fs.mkdirSync(path.join(cwd,'.kn/kn-domains'),{recursive:true});
+  fs.copyFileSync(path.join(root,'kn-domains/api.md'),path.join(cwd,'.kn/kn-domains/api.md'));
   assert.equal(JSON.parse(run(scripts+'domains.mjs','read','api')).domains[0].title,'API');
   const version=run('plugin/build.mjs','--version');
   const {buildBundles}=await import(pathToFileURL(path.join(cwd,'plugin/build.mjs')).href);

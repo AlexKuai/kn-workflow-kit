@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import {projectRoot} from './layout.mjs';
+import {hasDomainSources} from './domains.mjs';
 import {requireNode} from './config.mjs';
 import {advisorStep,invalidateAdvisor,revisionQuestion,validateRevision,archiveRepair} from './advisor.mjs';
 import {prepareRepair,refreshRepair,recordRepair,requireRepair,recordCodeReview} from './code-convergence.mjs';
@@ -31,6 +33,8 @@ const input = named ? args[3] : args.join(' ').trim();
 const mine = () => all().find(t => t.owner === session);
 const app=process.env.KN_VIEW==='app';
 function output(data){
+  if(data.operation?.action==='explore' && !data.error)
+    data={hasDomainSources:hasDomainSources(projectRoot),...data};
   if(data.pendingQuestion && !data.error && ['status','resume','restart'].includes(cmd))
     data={delivery:textDelivery(data.pendingQuestion.text),...data};
   if(!data.error && cmd==='status')

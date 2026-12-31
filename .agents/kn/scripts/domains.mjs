@@ -1,9 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {isMain,requireNode} from './config.mjs';
 
-const bundled=fileURLToPath(new URL('../domains',import.meta.url));
+const sources=[['kn-domains','general'],['domains','project']];
 export const validId=id=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) &&
   !/^(?:con|aux|prn|nul|com[1-9]|lpt[1-9])$/.test(id);
 const checks=new Set(['需求完整性','架构设计与技术选型','常见遗漏与隐含假设','典型反例','性能、安全与可靠性','测试与验收','检查问题']);
@@ -86,20 +85,37 @@ function scan(dir,source,ids,warnings){
   return items;
 }
 
-// 构建只读取随包目录。坏文档必须中止构建，不能静默漏发。
-export function builtinDomains(dir=bundled){
-  const docs=scan(dir,'builtin');
-  if(!docs.length)throw Error('缺少内置领域文档');
+// 仓库验证显式指定独立资料目录，用户项目中的可选资料走容错读取。
+export function readLibrary(dir){
+  const docs=scan(dir,'general');
+  if(!docs.length)throw Error('缺少领域文档');
   return docs;
 }
 
-export function catalog({project,builtin=bundled,ids=[]}){
-  if(!ids.every(validId))throw Error('只能使用索引中的领域标识');
-  const selected=new Set(ids),warnings=[];
-  const domains=scan(builtin,'builtin',selected,warnings);
+// 探索入口仅检查目录，不解析文件。异常留给按需查询时逐项说明。
+export function hasDomainSources(project){
   const base=path.join(project,'.kn');
   try{
-    if(directory(base))domains.push(...scan(path.join(base,'domains'),'project',selected,warnings));
+    return directory(base) && sources.some(([folder])=>directory(path.join(base,folder)));
+  }catch{
+    return true;
+  }
+}
+
+export function catalog({project,ids=[]}){
+  if(!ids.every(validId))throw Error('只能使用索引中的领域标识');
+  const selected=new Set(ids),warnings=[],domains=[];
+  const base=path.join(project,'.kn');
+  try{
+    if(directory(base)){
+      for(const [folder,source] of sources){
+        try{
+          domains.push(...scan(path.join(base,folder),source,selected,warnings));
+        }catch(error){
+          warnings.push('.kn/'+folder+' 不可用：'+(error.code??error.message));
+        }
+      }
+    }
   }catch(error){
     warnings.push('项目领域目录不可用：'+(error.code??error.message));
   }
